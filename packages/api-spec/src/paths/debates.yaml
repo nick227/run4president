@@ -271,3 +271,297 @@ messages:
                 data: { $ref: '../openapi.yaml#/components/schemas/Message' }
       '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
 
+events:
+  get:
+    operationId: getDebateEvents
+    summary: Stream live debate events (SSE).
+    tags: [debates]
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Real-time event stream
+        content:
+          text/event-stream:
+            schema: { type: string }
+
+removeMessage:
+  delete:
+    operationId: removeDebateMessage
+    summary: Remove debate message.
+    tags: [debates]
+    security:
+      - adminAuth: []
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+      - in: path
+        name: messageId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Message removed
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Message' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+muteParticipant:
+  post:
+    operationId: muteDebateParticipant
+    summary: Mute debate participant.
+    tags: [debates]
+    security:
+      - adminAuth: []
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Participant muted
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+unmuteParticipant:
+  post:
+    operationId: unmuteDebateParticipant
+    summary: Unmute debate participant.
+    tags: [debates]
+    security:
+      - adminAuth: []
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Participant unmuted
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+removeParticipant:
+  post:
+    operationId: removeDebateParticipant
+    summary: Remove debate participant.
+    tags: [debates]
+    security:
+      - adminAuth: []
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Participant removed
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+submitReaction:
+  post:
+    operationId: submitDebateReaction
+    summary: Submit a live debate reaction.
+    tags: [debates]
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [kind]
+            properties:
+              kind: { type: string }
+    responses:
+      '200':
+        description: Reaction recorded
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string }
+
+getDebateReports:
+  get:
+    operationId: getDebateReports
+    summary: Get open moderation reports for a debate.
+    tags: [debates]
+    security:
+      - adminAuth: []
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Reports list
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Report' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+advanceRound:
+  post:
+    operationId: advanceDebateRound
+    summary: Advance debate round (moderator only).
+    tags: [debates]
+    security:
+      - adminAuth: []
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Round advanced
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+startRoundTimer:
+  post:
+    operationId: startDebateRoundTimer
+    summary: Start round or speaker timer (moderator only).
+    tags: [debates]
+    security:
+      - adminAuth: []
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [duration]
+            properties:
+              duration: { type: integer, description: "Duration in seconds" }
+              activeSpeakerId: { type: string, nullable: true }
+    responses:
+      '200':
+        description: Timer started
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+castAudienceVote:
+  post:
+    operationId: castDebateAudienceVote
+    summary: Cast an audience vote.
+    tags: [debates]
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [campaignId]
+            properties:
+              campaignId: { type: string }
+    responses:
+      '200':
+        description: Vote cast
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string }
+
+getDebateResults:
+  get:
+    operationId: getDebateResults
+    summary: Fetch aggregate audience voting results.
+    tags: [debates]
+    security: []
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Results breakdown
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      campaignId: { type: string }
+                      votes: { type: integer }
+                      percentage: { type: number }
+
+
+

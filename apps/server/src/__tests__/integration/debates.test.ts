@@ -109,6 +109,20 @@ describe('debate challenges + session lifecycle (real database)', () => {
     expect(startRes.statusCode, startRes.body).toBe(200)
     expect(startRes.json().data.status).toBe('LIVE')
 
+    // --- transcript reuses the exact Message/sequence infrastructure Conversations use ---
+    async function postTranscriptMessage(userId: string, body: string) {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/debates/${debate.id}/messages`,
+        headers: asAuth(userId),
+        payload: { body },
+      })
+      expect(res.statusCode).toBe(201)
+      return res.json().data
+    }
+    await postTranscriptMessage(testUserId, 'Opening statement from the initiator.')
+    await postTranscriptMessage(testOtherUserId, 'Rebuttal from the invitee.')
+
     // --- a non-moderator cannot pause ---
     const nonModPauseRes = await app.inject({
       method: 'POST',
@@ -126,13 +140,6 @@ describe('debate challenges + session lifecycle (real database)', () => {
     expect(pauseRes.statusCode, pauseRes.body).toBe(200)
     expect(pauseRes.json().data.status).toBe('INTERRUPTED')
 
-    // --- transcript reuses the exact Message/sequence infrastructure Conversations use ---
-    async function postTranscriptMessage(senderId: string, body: string) {
-      const channel = await db.messageChannel.update({ where: { id: debate.channelId! }, data: { nextSequence: { increment: 1 } } })
-      return db.message.create({ data: { channelId: debate.channelId!, sequence: channel.nextSequence - 1n, senderId, body } })
-    }
-    await postTranscriptMessage(testUserId, 'Opening statement from the initiator.')
-    await postTranscriptMessage(testOtherUserId, 'Rebuttal from the invitee.')
 
     const transcriptRes = await app.inject({ method: 'GET', url: `/debates/${debate.id}/transcript` })
     expect(transcriptRes.statusCode, transcriptRes.body).toBe(200)
@@ -157,4 +164,259 @@ describe('debate challenges + session lifecycle (real database)', () => {
     })
     expect(completeAgainRes.statusCode).toBe(409)
   })
+
+  it('debate correctness, hardening and moderation (concurrency, mute, removal, rate limits)', async () => {
+    const strangerUser = await db.user.create({ data: { email: 'stranger-hardening@test.com', passwordHash: 'x' } })
+    const initiator = await db.campaign.create({ data: { ownerId: testUserId, handle: 'initiator-hard', publicName: 'Initiator Hard' } })
+    const invitee = await db.campaign.create({ data: { ownerId: testOtherUserId, handle: 'invitee-hard', publicName: 'Invitee Hard' } })
+
+    const challenge = await db.debateChallenge.create({
+      data: {
+        initiatorCampaignId: initiator.id,
+        format: 'ONE_ON_ONE',
+        status: 'ACCEPTED',
+        version: 1,
+      }
+    })
+
+    const channel = await db.messageChannel.create({ data: { type: 'DEBATE' } })
+    const debate = await db.debate.create({
+      data: {
+        challengeId: challenge.id,
+        channelId: channel.id,
+        format: 'ONE_ON_ONE',
+        minParticipants: 2,
+        maxParticipants: 2,
+        startAt: new Date(),
+        status: 'SCHEDULED',
+        participants: {
+          createMany: {
+            data: [
+              { campaignId: initiator.id, status: 'CONFIRMED', joinedAt: new Date() },
+              { campaignId: invitee.id, status: 'CONFIRMED', joinedAt: new Date() },
+            ],
+          },
+        },
+      },
+    })
+
+    // Scheduled debate does not accept messages
+    const msgScheduledRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/messages`,
+      headers: asAuth(testUserId),
+      payload: { body: 'Statement' },
+    })
+    expect(msgScheduledRes.statusCode).toBe(409)
+
+    // Start debate
+    await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/start`,
+      headers: asAuth(testUserId),
+    })
+
+    // Stranger cannot send messages
+    const msgStrangerRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/messages`,
+      headers: asAuth(strangerUser.id),
+      payload: { body: 'Statement' },
+    })
+    expect(msgStrangerRes.statusCode).toBe(403)
+
+    // Message length limit (exceeds 2000 chars)
+    const longBody = 'a'.repeat(2001)
+    const msgLongRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/messages`,
+      headers: asAuth(testUserId),
+      payload: { body: longBody },
+    })
+    expect(msgLongRes.statusCode).toBe(400)
+
+    // Successful message send
+    const msgOkRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/messages`,
+      headers: asAuth(testUserId),
+      payload: { body: 'Hello world', clientId: 'msg-client-1' },
+    })
+    expect(msgOkRes.statusCode).toBe(201)
+    const msgId = msgOkRes.json().data.id
+
+    // Idempotency test (duplicate clientId)
+    const msgDupRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/messages`,
+      headers: asAuth(testUserId),
+      payload: { body: 'Hello world different body', clientId: 'msg-client-1' },
+    })
+    expect(msgDupRes.statusCode).toBe(201)
+    expect(msgDupRes.json().data.id).toBe(msgId)
+    expect(msgDupRes.json().data.body).toBe('Hello world')
+
+    // Rate limit check
+    const msgRateRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/messages`,
+      headers: asAuth(testUserId),
+      payload: { body: 'Too fast' },
+    })
+    expect(msgRateRes.statusCode).toBe(429)
+
+    // Moderation: Mute participant
+    const muteRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/participants/${initiator.id}/mute`,
+      headers: asAuth(testAdminUserId),
+    })
+    expect(muteRes.statusCode).toBe(200)
+
+    // Verify muted participant cannot send messages (even after rate limit time, but we test immediately)
+    const msgMutedRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/messages`,
+      headers: asAuth(testUserId),
+      payload: { body: 'Muted statement' },
+    })
+    expect(msgMutedRes.statusCode).toBe(403)
+    expect(msgMutedRes.json().error).toContain('muted')
+
+    // Moderation: Unmute participant
+    const unmuteRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/participants/${initiator.id}/unmute`,
+      headers: asAuth(testAdminUserId),
+    })
+    expect(unmuteRes.statusCode).toBe(200)
+
+    // Moderation: Remove message
+    const removeMsgRes = await app.inject({
+      method: 'DELETE',
+      url: `/debates/${debate.id}/messages/${msgId}`,
+      headers: asAuth(testAdminUserId),
+    })
+    expect(removeMsgRes.statusCode).toBe(200)
+    expect(removeMsgRes.json().data.body).toContain('removed')
+
+    // Moderation: Remove participant
+    const removePartRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/participants/${initiator.id}/remove`,
+      headers: asAuth(testAdminUserId),
+    })
+    expect(removePartRes.statusCode).toBe(200)
+
+    // Verify removed participant cannot send messages anymore
+    const msgRemovedRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/messages`,
+      headers: asAuth(testUserId),
+      payload: { body: 'Removed statement' },
+    })
+    expect(msgRemovedRes.statusCode).toBe(403)
+  })
+
+  it('debate audience experience features (reactions, timers, rounds, reports, audience voting)', async () => {
+    const initiator = await db.campaign.create({ data: { ownerId: testUserId, handle: 'initiator-aud', publicName: 'Initiator Aud' } })
+    const invitee = await db.campaign.create({ data: { ownerId: testOtherUserId, handle: 'invitee-aud', publicName: 'Invitee Aud' } })
+
+    const challenge = await db.debateChallenge.create({
+      data: {
+        initiatorCampaignId: initiator.id,
+        format: 'ONE_ON_ONE',
+        status: 'ACCEPTED',
+        version: 1,
+      }
+    })
+
+    const channel = await db.messageChannel.create({ data: { type: 'DEBATE' } })
+    const debate = await db.debate.create({
+      data: {
+        challengeId: challenge.id,
+        channelId: channel.id,
+        format: 'ONE_ON_ONE',
+        minParticipants: 2,
+        maxParticipants: 2,
+        startAt: new Date(),
+        status: 'LIVE',
+        participants: {
+          createMany: {
+            data: [
+              { campaignId: initiator.id, status: 'CONFIRMED', joinedAt: new Date() },
+              { campaignId: invitee.id, status: 'CONFIRMED', joinedAt: new Date() },
+            ],
+          },
+        },
+      },
+    })
+
+    // 1. Submit reaction
+    const reactRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/reactions`,
+      headers: asAuth(testUserId),
+      payload: { kind: 'CLAP' },
+    })
+    expect(reactRes.statusCode).toBe(200)
+    expect(reactRes.json().status).toBe('ok')
+
+    // 2. Advance round (moderator only)
+    const advModRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/rounds/next`,
+      headers: asAuth(testAdminUserId),
+    })
+    expect(advModRes.statusCode).toBe(200)
+    expect(advModRes.json().data.currentRound).toBe(2)
+
+    // Non-moderator cannot advance round
+    const advUserRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/rounds/next`,
+      headers: asAuth(testUserId),
+    })
+    expect(advUserRes.statusCode).toBe(403)
+
+    // 3. Start timer
+    const timerRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/timer/start`,
+      headers: asAuth(testAdminUserId),
+      payload: { duration: 60, activeSpeakerId: initiator.id },
+    })
+    expect(timerRes.statusCode).toBe(200)
+    expect(timerRes.json().data.activeSpeakerId).toBe(initiator.id)
+    expect(timerRes.json().data.roundEndsAt).not.toBeNull()
+
+    // 4. Cast audience vote
+    const voteRes = await app.inject({
+      method: 'POST',
+      url: `/debates/${debate.id}/vote`,
+      headers: asAuth(testUserId),
+      payload: { campaignId: initiator.id },
+    })
+    expect(voteRes.statusCode).toBe(200)
+    expect(voteRes.json().status).toBe('ok')
+
+    // Get results
+    const resultsRes = await app.inject({
+      method: 'GET',
+      url: `/debates/${debate.id}/results`,
+    })
+    expect(resultsRes.statusCode).toBe(200)
+    const voteData = resultsRes.json().data
+    expect(voteData.find((r: any) => r.campaignId === initiator.id).votes).toBe(1)
+
+    // 5. Moderator retrieve reports
+    const reportListRes = await app.inject({
+      method: 'GET',
+      url: `/debates/${debate.id}/reports`,
+      headers: asAuth(testAdminUserId),
+    })
+    expect(reportListRes.statusCode).toBe(200)
+    expect(reportListRes.json().data).toBeDefined()
+  })
 })
+

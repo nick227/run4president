@@ -89,7 +89,7 @@ describe('durable media posts (real database)', () => {
       payload: {
         campaignId: campaign.id,
         body: 'A durable image from the campaign trail',
-        kind: 'IMAGE',
+        format: 'SHORT',
         visibility: 'PUBLIC',
         mediaIds: [firstMediaId],
       },
@@ -101,7 +101,7 @@ describe('durable media posts (real database)', () => {
     const projected = await db.riverItem.findUniqueOrThrow({
       where: { dedupeKey: `post:${post.id}` },
     })
-    expect(projected.renderKind).toBe('post_image')
+    expect(projected.renderKind).toBe('post_short')
     expect(projected.renderPayloadJson).toEqual(
       expect.objectContaining({
         mediaUrl: `/media/${firstMediaId}/content`,
@@ -118,7 +118,6 @@ describe('durable media posts (real database)', () => {
       headers: asAuth(testUserId),
       payload: {
         version: 1,
-        kind: 'IMAGE',
         mediaIds: [secondMediaId],
       },
     })
@@ -205,7 +204,7 @@ describe('durable media posts (real database)', () => {
       payload: {
         campaignId: campaign.id,
         body: 'Should not publish',
-        kind: 'IMAGE',
+        format: 'SHORT',
         mediaIds: [unreadyId],
       },
     })
@@ -218,7 +217,10 @@ describe('durable media posts (real database)', () => {
       payload: {
         campaignId: campaign.id,
         body: 'Wrong media kind',
-        kind: 'VIDEO',
+        format: 'STORY',
+        title: 'Wrong media kind',
+        categoryTopicId: 'missing-category',
+        thumbnailMediaId: mediaId,
         mediaIds: [mediaId],
       },
     })
@@ -281,7 +283,7 @@ describe('durable media posts (real database)', () => {
       payload: {
         campaignId: campaign.id,
         body: 'A captured campaign video',
-        kind: 'VIDEO',
+        format: 'SHORT',
         mediaIds: [mediaId],
       },
     })
@@ -291,7 +293,7 @@ describe('durable media posts (real database)', () => {
     const item = await db.riverItem.findUniqueOrThrow({
       where: { dedupeKey: `post:${created.json().data.id}` },
     })
-    expect(item.renderKind).toBe('post_video')
+    expect(item.renderKind).toBe('post_short')
     expect(item.renderPayloadJson).toEqual(
       expect.objectContaining({
         mediaUrl: `/media/${mediaId}/content`,

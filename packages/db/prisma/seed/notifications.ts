@@ -17,6 +17,18 @@ const TYPES = [
   'SYSTEM',
 ] as const
 
+const TITLES: Record<(typeof TYPES)[number], string> = {
+  NEW_FOLLOW: 'New follower',
+  NEW_COMMENT: 'New comment',
+  NEW_RESPONSE: 'New response',
+  VOTE_RECEIVED: 'You received a vote',
+  POLL_INVITE: 'Poll invitation',
+  DEBATE_CHALLENGE: 'Debate challenge',
+  PARTY_UPDATE: 'Party update',
+  MESSAGE_RECEIVED: 'New message',
+  SYSTEM: 'System notice',
+}
+
 export async function seedNotifications(users: SeededUser[], campaigns: CampaignRow[], posts: PostRow[]) {
   const voters = users.filter((u) => u.role === 'MEMBER')
   const activeCampaigns = campaigns.filter((c) => c.status === 'ACTIVE')
@@ -35,12 +47,26 @@ export async function seedNotifications(users: SeededUser[], campaigns: Campaign
           ? subjectPost
             ? ['POST', subjectPost.id]
             : ['CAMPAIGN', subjectCampaign.id]
-          : ['CAMPAIGN', subjectCampaign.id]
+          : type === 'DEBATE_CHALLENGE'
+            ? ['DebateChallenge', `seed-challenge-${user.id}-${i}`]
+            : ['CAMPAIGN', subjectCampaign.id]
+
+      const href =
+        type === 'DEBATE_CHALLENGE'
+          ? `/challenges/${subjectId}`
+          : subjectType === 'POST'
+            ? `/posts/${subjectId}`
+            : `/campaigns/${subjectId}`
 
       await db.notification.create({
         data: {
           userId: user.id,
           type,
+          dedupeKey: `seed:${user.id}:${type}:${i}`,
+          title: TITLES[type],
+          body: actor ? `From ${actor.email}` : 'Platform notice',
+          href,
+          actorDisplayName: type === 'SYSTEM' ? null : actor.email,
           actorId: type === 'SYSTEM' ? null : actor.id,
           subjectType,
           subjectId,

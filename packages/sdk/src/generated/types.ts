@@ -131,6 +131,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profiles/{handle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a public candidate profile by handle. */
+        get: operations["getCampaignByHandle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/campaigns/{campaignId}": {
         parameters: {
             query?: never;
@@ -336,7 +353,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List public posts. */
+        get: operations["listPosts"];
         put?: never;
         /**
          * Create post.
@@ -366,6 +384,23 @@ export interface paths {
         head?: never;
         /** Update post. */
         patch: operations["updatePost"];
+        trace?: never;
+    };
+    "/pages/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a public static page by slug. */
+        get: operations["getPageBySlug"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/media/uploads": {
@@ -1264,6 +1299,193 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/debates/{debateId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream live debate events (SSE). */
+        get: operations["getDebateEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/messages/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove debate message. */
+        delete: operations["removeDebateMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/participants/{campaignId}/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mute debate participant. */
+        post: operations["muteDebateParticipant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/participants/{campaignId}/unmute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unmute debate participant. */
+        post: operations["unmuteDebateParticipant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/participants/{campaignId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove debate participant. */
+        post: operations["removeDebateParticipant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a live debate reaction. */
+        post: operations["submitDebateReaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get open moderation reports for a debate. */
+        get: operations["getDebateReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/rounds/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Advance debate round (moderator only). */
+        post: operations["advanceDebateRound"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/timer/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start round or speaker timer (moderator only). */
+        post: operations["startDebateRoundTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cast an audience vote. */
+        post: operations["castDebateAudienceVote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch aggregate audience voting results. */
+        get: operations["getDebateResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations": {
         parameters: {
             query?: never;
@@ -1708,6 +1930,7 @@ export interface components {
             role: "MEMBER" | "MODERATOR" | "ADMIN";
             isVerified: boolean;
             campaignId?: string | null;
+            campaignHandle?: string | null;
             /** Format: date-time */
             suspendedAt?: string | null;
             /** Format: date-time */
@@ -1834,13 +2057,30 @@ export interface components {
             /** @enum {string} */
             authorType: "CAMPAIGN" | "SYSTEM";
             campaignId?: string | null;
-            body?: string | null;
+            author: {
+                campaignId?: string | null;
+                displayName: string;
+                avatarUrl?: string | null;
+            };
             /** @enum {string} */
-            kind: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "POLL_SHARE" | "DEBATE_ANNOUNCEMENT" | "PARTY_UPDATE" | "MILESTONE";
+            format: "SHORT" | "STORY" | "PAGE";
+            title?: string | null;
+            slug?: string | null;
+            body?: string | null;
             /** @enum {string} */
             visibility: "PUBLIC" | "AUTHENTICATED" | "PARTY_MEMBERS" | "CONVERSATION_PARTICIPANTS" | "MODERATORS" | "ADMINISTRATORS" | "SYSTEM_ONLY";
             version: number;
-            mediaIds?: string[];
+            mediaIds: string[];
+            media: components["schemas"]["Media"][];
+            thumbnailMediaId?: string | null;
+            category?: {
+                id: string;
+                slug: string;
+                name: string;
+                description?: string | null;
+                parentId?: string | null;
+            } | null;
+            tags: components["schemas"]["Topic"][];
             topicIds?: string[];
             /** Format: date-time */
             editedAt?: string | null;
@@ -1854,22 +2094,34 @@ export interface components {
         /** @description Same command backs the full Form, compact composer, and Flow-embedded post creation. */
         CreatePostInput: {
             campaignId?: string;
+            /**
+             * @default SHORT
+             * @enum {string}
+             */
+            format: "SHORT" | "STORY" | "PAGE";
+            title?: string;
+            slug?: string;
             body: string;
-            /** @enum {string} */
-            kind: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "POLL_SHARE" | "PARTY_UPDATE";
             /** @enum {string} */
             visibility?: "PUBLIC" | "AUTHENTICATED" | "PARTY_MEMBERS" | "CONVERSATION_PARTICIPANTS" | "MODERATORS" | "ADMINISTRATORS" | "SYSTEM_ONLY";
             mediaIds?: string[];
-            topicIds?: string[];
+            categoryTopicId?: string;
+            tagTopicIds?: string[];
+            thumbnailMediaId?: string;
         };
         UpdatePostInput: {
             version: number;
+            /** @enum {string} */
+            format?: "SHORT" | "STORY" | "PAGE";
+            title?: string;
+            slug?: string;
             body?: string;
             /** @enum {string} */
             visibility?: "PUBLIC" | "AUTHENTICATED" | "PARTY_MEMBERS" | "CONVERSATION_PARTICIPANTS" | "MODERATORS" | "ADMINISTRATORS" | "SYSTEM_ONLY";
-            /** @enum {string} */
-            kind?: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "POLL_SHARE" | "PARTY_UPDATE";
             mediaIds?: string[];
+            categoryTopicId?: string;
+            tagTopicIds?: string[];
+            thumbnailMediaId?: string;
         };
         Media: {
             id: string;
@@ -1931,10 +2183,12 @@ export interface components {
             version: number;
             wording: string;
             /** @enum {string} */
-            answerType: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "YES_NO" | "SCALE" | "RANKING" | "SHORT_TEXT" | "LONG_TEXT" | "NUMERIC" | "CANDIDATE_PICKER" | "PARTY_PICKER" | "TOPIC_PICKER";
+            answerType: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "YES_NO" | "SCALE" | "RATING" | "RANKING" | "SHORT_TEXT" | "LONG_TEXT" | "NUMERIC" | "CANDIDATE_PICKER" | "PARTY_PICKER" | "TOPIC_PICKER";
             options?: {
                 value?: string;
                 label?: string;
+                /** @description Resolved at question-creation time — a self-authored poll answer's image, if any. */
+                imageUrl?: string | null;
             }[] | null;
             topicId?: string | null;
             /** @enum {string} */
@@ -1948,7 +2202,7 @@ export interface components {
             code?: string;
             wording: string;
             /** @enum {string} */
-            answerType: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "YES_NO" | "SCALE" | "RANKING" | "SHORT_TEXT" | "LONG_TEXT" | "NUMERIC" | "CANDIDATE_PICKER" | "PARTY_PICKER" | "TOPIC_PICKER";
+            answerType: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "YES_NO" | "SCALE" | "RATING" | "RANKING" | "SHORT_TEXT" | "LONG_TEXT" | "NUMERIC" | "CANDIDATE_PICKER" | "PARTY_PICKER" | "TOPIC_PICKER";
             options?: {
                 value?: string;
                 label?: string;
@@ -1967,6 +2221,9 @@ export interface components {
             ownerPartyId?: string | null;
             debateId?: string | null;
             purpose?: string | null;
+            /** @description Optional short blurb — only set by the simple poll builder. */
+            description?: string | null;
+            thumbnailMediaUrl?: string | null;
             /** @enum {string} */
             audience: "PUBLIC" | "AUTHENTICATED" | "PARTY_MEMBERS" | "INVITE_ONLY";
             /** @enum {string} */
@@ -1996,6 +2253,9 @@ export interface components {
             ownerCampaignId?: string;
             ownerPartyId?: string;
             purpose?: string;
+            /** @description Optional short blurb — simple poll builder only. */
+            description?: string;
+            thumbnailMediaId?: string;
             /** @description Optional stable handle for well-known platform polls. */
             slug?: string;
             /** @enum {string} */
@@ -2014,10 +2274,24 @@ export interface components {
             endAt?: string;
             questions: {
                 /** @description Question.id — each row IS one immutable version. */
-                questionVersionId: string;
+                questionVersionId?: string;
                 order: number;
+                /** @description e.g. { maxSelections } for an inline MULTIPLE_CHOICE question. */
                 config?: {
                     [key: string]: unknown;
+                };
+                /** @description Inline question authoring for the simple poll builder — mints a new Question row rather than referencing the curated bank. */
+                newQuestion?: {
+                    wording: string;
+                    /** @enum {string} */
+                    answerType: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "RATING";
+                    options?: {
+                        value?: string;
+                        label?: string;
+                        imageMediaId?: string;
+                    }[];
+                    /** @enum {integer} */
+                    ratingMax?: 5 | 10;
                 };
             }[];
         };
@@ -2036,6 +2310,9 @@ export interface components {
             pollId: string;
             questionVersionId: string;
             order: number;
+            config?: {
+                [key: string]: unknown;
+            } | null;
             question?: components["schemas"]["Question"];
         };
         PollResponse: {
@@ -2292,6 +2569,8 @@ export interface components {
             /** @enum {string} */
             status: "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED" | "COUNTERED" | "EXPIRED" | "WITHDRAWN" | "CONVERTED";
             version: number;
+            /** @description Set once the challenge converts to a Debate (status CONVERTED). */
+            debateId?: string | null;
             invitees?: {
                 campaignId?: string;
                 /** @enum {string} */
@@ -2333,9 +2612,21 @@ export interface components {
             /** Format: date-time */
             startAt: string;
             /** Format: date-time */
+            startedAt?: string | null;
+            /** Format: date-time */
+            endedAt?: string | null;
+            /** Format: date-time */
             lockAt?: string | null;
             /** @enum {string} */
             status: "SCHEDULED" | "LIVE" | "INTERRUPTED" | "COMPLETED" | "ARCHIVED" | "CANCELED";
+            /** @enum {string} */
+            visibility: "PUBLIC" | "AUTHENTICATED" | "PARTY_MEMBERS" | "CONVERSATION_PARTICIPANTS" | "MODERATORS" | "ADMINISTRATORS" | "SYSTEM_ONLY";
+            /** @enum {string} */
+            moderationState: "CLEAN" | "UNDER_REVIEW" | "REMOVED";
+            currentRound?: number;
+            /** Format: date-time */
+            roundEndsAt?: string | null;
+            activeSpeakerId?: string | null;
             version: number;
             participants?: {
                 campaignId?: string;
@@ -2343,6 +2634,7 @@ export interface components {
                 status?: "INVITED" | "ACCEPTED" | "DECLINED" | "WITHDRAWN" | "REMOVED" | "REPLACEMENT_PENDING" | "CONFIRMED";
                 publicName?: string | null;
                 ownerId?: string | null;
+                isMuted?: boolean;
             }[];
         };
         Conversation: {
@@ -2438,6 +2730,12 @@ export interface components {
             id: string;
             /** @enum {string} */
             type: "NEW_FOLLOW" | "NEW_COMMENT" | "NEW_RESPONSE" | "MENTION" | "VOTE_RECEIVED" | "POLL_INVITE" | "DEBATE_CHALLENGE" | "DEBATE_STARTING" | "PARTY_UPDATE" | "MODERATION_NOTICE" | "MESSAGE_RECEIVED" | "SYSTEM";
+            dedupeKey: string;
+            title: string;
+            body?: string | null;
+            /** @description Deep-link path for Inbox row navigation (e.g. /challenges/:id). */
+            href?: string | null;
+            actorDisplayName?: string | null;
             actorId?: string | null;
             subjectType?: string | null;
             subjectId?: string | null;
@@ -2823,6 +3121,31 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getCampaignByHandle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidate headquarters record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Campaign"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
     getCampaign: {
         parameters: {
             query?: never;
@@ -3130,6 +3453,36 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    listPosts: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor returned by the previous page's meta.nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                format?: "SHORT" | "STORY";
+                categoryId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public post page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Post"][];
+                        meta: components["schemas"]["PaginatedMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+        };
+    };
     createPost: {
         parameters: {
             query?: never;
@@ -3234,6 +3587,31 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getPageBySlug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Static page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Post"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     createMediaUpload: {
@@ -4822,6 +5200,303 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getDebateEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Real-time event stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+        };
+    };
+    removeDebateMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Message removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Message"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    muteDebateParticipant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+                campaignId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Participant muted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Debate"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    unmuteDebateParticipant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+                campaignId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Participant unmuted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Debate"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    removeDebateParticipant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+                campaignId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Participant removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Debate"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    submitDebateReaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Reaction recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status?: string;
+                    };
+                };
+            };
+        };
+    };
+    getDebateReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reports list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Report"][];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    advanceDebateRound: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Round advanced */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Debate"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    startDebateRoundTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Duration in seconds */
+                    duration: number;
+                    activeSpeakerId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Timer started */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Debate"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    castDebateAudienceVote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    campaignId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Vote cast */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status?: string;
+                    };
+                };
+            };
+        };
+    };
+    getDebateResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Results breakdown */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            campaignId?: string;
+                            votes?: number;
+                            percentage?: number;
+                        }[];
+                    };
+                };
+            };
         };
     };
     listConversations: {

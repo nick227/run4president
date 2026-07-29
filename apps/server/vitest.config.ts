@@ -2,12 +2,21 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
-    // Without this, src/__tests__/helpers/setup.ts's afterEach (TRUNCATE
-    // ... CASCADE) never runs — nothing imports that file directly, so its
-    // top-level `afterEach(...)` registration was previously dead code.
-    // Discovered because the civic-loop integration test's users leaked
-    // into the next run and collided on the unique email constraint.
-    setupFiles: ['./src/__tests__/helpers/setup.ts'],
+    // testEnv.ts MUST run first — it points DATABASE_URL at an isolated
+    // Postgres schema before setup.ts (or anything else) ever imports
+    // '@project/db'. Previously tests silently reused apps/server/.env's
+    // DATABASE_URL (the same database `pnpm dev` uses), so the afterEach
+    // TRUNCATE below wiped real registered users/sessions out from under
+    // anyone using the app in a browser at the same time a test run
+    // happened. See testEnv.ts for why a same-named ".env.test" file
+    // alone doesn't work.
+    //
+    // setup.ts's afterEach (TRUNCATE ... CASCADE) never runs without being
+    // listed here — nothing imports that file directly, so its top-level
+    // `afterEach(...)` registration was previously dead code. Discovered
+    // because the civic-loop integration test's users leaked into the next
+    // run and collided on the unique email constraint.
+    setupFiles: ['./src/__tests__/helpers/testEnv.ts', './src/__tests__/helpers/setup.ts'],
     // All test files share one physical Postgres database — there's no
     // per-worker schema/transaction isolation. Vitest's default parallel
     // file execution meant one file's TRUNCATE CASCADE could wipe rows a

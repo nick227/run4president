@@ -3,4 +3,5 @@ export type AppUser = {
   email: string
   role: 'MEMBER' | 'MODERATOR' | 'ADMIN'
   campaignId?: string | null
+  campaignHandle?: string | null
 }

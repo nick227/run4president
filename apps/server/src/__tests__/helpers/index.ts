@@ -92,7 +92,7 @@ export function buildTestApp() {
           if (!id) throw { statusCode: 401, message: 'Unauthorized' }
           request.user = await db.user.findUniqueOrThrow({
             where: { id },
-            include: { campaign: { select: { id: true } } },
+            include: { campaign: { select: { id: true, handle: true } } },
           })
         },
         async adminAuth(request: any) {
@@ -100,7 +100,7 @@ export function buildTestApp() {
           if (!id) throw { statusCode: 401, message: 'Unauthorized' }
           request.user = await db.user.findUniqueOrThrow({
             where: { id },
-            include: { campaign: { select: { id: true } } },
+            include: { campaign: { select: { id: true, handle: true } } },
           })
           if (request.user.role !== 'ADMIN' && request.user.role !== 'MODERATOR') {
             throw { statusCode: 403, message: 'Forbidden' }

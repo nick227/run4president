@@ -232,6 +232,20 @@ export class MediaService {
         where: { mediaId },
         select: { postId: true },
       })
+      const thumbnailPosts = await tx.post.findMany({
+        where: { thumbnailMediaId: mediaId, deletedAt: null },
+        select: { id: true, format: true },
+      })
+      if (thumbnailPosts.some((post) => post.format === 'STORY')) {
+        throw {
+          statusCode: 409,
+          message: 'Replace the story thumbnail in the post editor before removing this image',
+        }
+      }
+      await tx.post.updateMany({
+        where: { thumbnailMediaId: mediaId },
+        data: { thumbnailMediaId: null },
+      })
       await tx.postMedia.deleteMany({ where: { mediaId } })
       await storage.remove(tx, mediaId)
       const removed = await tx.media.update({

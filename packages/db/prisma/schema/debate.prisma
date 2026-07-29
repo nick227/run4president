@@ -82,32 +82,40 @@ model DebateChallengeInvitee {
 }
 
 model Debate {
-  id              String       @id @default(cuid())
-  challengeId     String?      @unique
+  id              String          @id @default(cuid())
+  challengeId     String?         @unique
   topicId         String?
   // Owning FK to the shared chat channel — see messaging.prisma
   // MessageChannel for why DM and debate chat share one Message table.
-  channelId       String?      @unique
-  format          DebateFormat @default(ONE_ON_ONE)
-  minParticipants Int          @default(2)
-  maxParticipants Int          @default(2)
+  channelId       String?         @unique
+  format          DebateFormat    @default(ONE_ON_ONE)
+  minParticipants Int             @default(2)
+  maxParticipants Int             @default(2)
   startAt         DateTime
+  startedAt       DateTime?
+  endedAt         DateTime?
   lockAt          DateTime?
-  status          DebateStatus @default(SCHEDULED)
+  currentRound    Int             @default(1)
+  roundEndsAt     DateTime?
+  activeSpeakerId String?
+  status          DebateStatus    @default(SCHEDULED)
+  visibility      Visibility      @default(PUBLIC)
+  moderationState ModerationState @default(CLEAN)
   rulesJson       Json?
   // Optimistic concurrency — server-authoritative start/pause/end transitions
   // must not race against each other.
-  version         Int          @default(1)
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  version         Int             @default(1)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
-  challenge     DebateChallenge?    @relation(fields: [challengeId], references: [id], onDelete: SetNull)
-  topic         Topic?              @relation(fields: [topicId], references: [id], onDelete: SetNull)
-  channel       MessageChannel?     @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  challenge     DebateChallenge?     @relation(fields: [challengeId], references: [id], onDelete: SetNull)
+  topic         Topic?               @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  channel       MessageChannel?      @relation(fields: [channelId], references: [id], onDelete: SetNull)
   participants  DebateParticipant[]
   // Audience-vote polls associated with this debate — not CandidateVotes,
   // per 06 doc "Debate audience voting".
   audiencePolls Poll[]
+  audienceVotes DebateAudienceVote[]
 
   @@index([status, startAt])
 }
@@ -117,6 +125,7 @@ model DebateParticipant {
   debateId   String
   campaignId String
   status     ParticipantStatus @default(INVITED)
+  isMuted    Boolean           @default(false)
   joinedAt   DateTime?
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
@@ -126,4 +135,18 @@ model DebateParticipant {
 
   @@unique([debateId, campaignId])
   @@index([campaignId])
+}
+
+model DebateAudienceVote {
+  id         String   @id @default(cuid())
+  debateId   String
+  voterId    String
+  campaignId String
+  createdAt  DateTime @default(now())
+
+  debate   Debate   @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@unique([debateId, voterId])
+  @@index([debateId])
 }

@@ -7,7 +7,28 @@ import { afterEach } from 'vitest'
 // delete order is fragile and silently goes stale as models are added.
 // CASCADE resolves dependents regardless of the order listed here.
 afterEach(async () => {
-  await db.$executeRawUnsafe(`
+  // Hard safeguard: even if testEnv.ts's DATABASE_URL string check were
+  // ever bypassed or misconfigured, ask Postgres directly what schema this
+  // connection actually resolved to and refuse to TRUNCATE if it's
+  // "public" — that's always the real dev/shared schema, never a
+  // disposable test one, regardless of what any config file claims.
+  const rows = await db.$queryRawUnsafe<{ current_schema: string }[]>(
+    'SELECT current_schema()'
+  )
+  const currentSchema = rows[0]?.current_schema
+  if (!currentSchema) throw new Error('Could not determine the active test database schema')
+  if (currentSchema === 'public') {
+    throw new Error(
+      'Refusing to TRUNCATE: current_schema() is "public". This cleanup only ever ' +
+        'runs against an isolated test schema — aborting instead of wiping real data.'
+    )
+  }
+
+  // Retry the TRUNCATE up to 3 times on deadlock (40P01). The RiverWorker
+  // uses pg_advisory_xact_lock inside transactions and a concurrent TRUNCATE
+  // can deadlock against it transiently. Retrying resolves the contention
+  // without needing to coordinate lock order across the two codepaths.
+  const truncateSql = `
     TRUNCATE TABLE
       "AuditEvent", "DomainEventDelivery", "DomainEventOutbox", "Draft",
       "RiverItemTopic", "RiverItem",
@@ -15,7 +36,7 @@ afterEach(async () => {
       "Notification",
       "Follow", "Response", "Comment",
       "Message", "ConversationParticipant", "Conversation", "MessageChannel",
-      "DebateParticipant", "Debate", "DebateChallengeInvitee", "DebateChallenge",
+      "DebateAudienceVote", "DebateParticipant", "Debate", "DebateChallengeInvitee", "DebateChallenge",
       "Endorsement", "Organization",
       "PartyAffiliationHistory", "PartyMembership", "Party",
       "RankingSnapshot", "ElectionVote", "ElectionBallot", "ElectionCandidate", "Election", "CandidateVote",
@@ -25,5 +46,18 @@ afterEach(async () => {
       "Position", "Campaign",
       "IdentityAssurance", "Session", "User"
     RESTART IDENTITY CASCADE
-  `)
+  `
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await db.$executeRawUnsafe(truncateSql)
+      return
+    } catch (err: any) {
+      if (err?.code === '40P01' && attempt < 3) {
+        // Deadlock — wait briefly and retry
+        await new Promise((r) => setTimeout(r, 50 * attempt))
+        continue
+      }
+      throw err
+    }
+  }
 })

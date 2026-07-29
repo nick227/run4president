@@ -8,8 +8,10 @@ type AnswerControlProps = {
   wording?: string
   options?: Array<{ value: string; label: string }>
   onSubmit: (valueJson: unknown) => Promise<void>
+  onValueChange?: (valueJson: unknown) => void
   isSubmitting?: boolean
   submitLabel?: string
+  hideSubmit?: boolean
 }
 
 export function AnswerControl({
@@ -17,8 +19,10 @@ export function AnswerControl({
   wording,
   options,
   onSubmit,
+  onValueChange,
   isSubmitting,
   submitLabel = 'Save answer',
+  hideSubmit = false,
 }: AnswerControlProps) {
   const [text, setText] = useState('')
   const [choice, setChoice] = useState<string | null>(null)
@@ -69,7 +73,10 @@ export function AnswerControl({
               size="lg"
               variant={choice === value ? 'default' : 'outline'}
               aria-pressed={choice === value}
-              onClick={() => setChoice(value)}
+              onClick={() => {
+                setChoice(value)
+                onValueChange?.({ choice: value })
+              }}
             >
               {value === 'YES' ? 'Yes' : 'No'}
             </Button>
@@ -90,7 +97,10 @@ export function AnswerControl({
                 variant={choice === opt.value ? 'default' : 'outline'}
                 aria-pressed={choice === opt.value}
                 className="justify-start primary-action"
-                onClick={() => setChoice(opt.value)}
+                onClick={() => {
+                  setChoice(opt.value)
+                  onValueChange?.({ choice: opt.value })
+                }}
               >
                 {opt.label}
               </Button>
@@ -107,28 +117,48 @@ export function AnswerControl({
               variant={scale === n ? 'default' : 'outline'}
               aria-pressed={scale === n}
               className="px-0"
-              onClick={() => setScale(n)}
+              onClick={() => {
+                setScale(n)
+                onValueChange?.({ value: n })
+              }}
             >
               {n}
             </Button>
           ))}
         </div>
       ) : answerType === 'LONG_TEXT' ? (
-        <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} voice />
+        <Textarea
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            onValueChange?.({ text: e.target.value })
+          }}
+          rows={4}
+          voice
+        />
       ) : (
-        <Input value={text} onChange={(e) => setText(e.target.value)} voice={false} />
+        <Input
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            onValueChange?.({ text: e.target.value })
+          }}
+          voice={false}
+        />
       )}
 
-      <Button
-        type="button"
-        size="lg"
-        className="primary-action"
-        loading={isSubmitting}
-        disabled={!canSubmit}
-        onClick={handleSubmit}
-      >
-        {submitLabel}
-      </Button>
+      {hideSubmit ? null : (
+        <Button
+          type="button"
+          size="lg"
+          className="primary-action"
+          loading={isSubmitting}
+          disabled={!canSubmit}
+          onClick={handleSubmit}
+        >
+          {submitLabel}
+        </Button>
+      )}
     </div>
   )
 }

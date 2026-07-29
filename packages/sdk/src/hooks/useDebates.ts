@@ -76,6 +76,7 @@ export function useStartDebate(debateId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['debate', debateId] })
       queryClient.invalidateQueries({ queryKey: ['debates'] })
+      queryClient.invalidateQueries({ queryKey: ['river'] })
     },
   })
 }
@@ -93,6 +94,7 @@ export function usePauseDebate(debateId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['debate', debateId] })
       queryClient.invalidateQueries({ queryKey: ['debates'] })
+      queryClient.invalidateQueries({ queryKey: ['river'] })
     },
   })
 }
@@ -110,6 +112,7 @@ export function useCompleteDebate(debateId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['debate', debateId] })
       queryClient.invalidateQueries({ queryKey: ['debates'] })
+      queryClient.invalidateQueries({ queryKey: ['river'] })
     },
   })
 }
@@ -117,7 +120,12 @@ export function useCompleteDebate(debateId: string) {
 export function useCreateDebateChallenge() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (body: { inviteeCampaignIds: string[]; topicId?: string; proposedAt?: string }) => {
+    mutationFn: async (body: {
+      inviteeCampaignIds: string[]
+      format: 'ONE_ON_ONE' | 'GROUP'
+      topicId?: string
+      proposedAt?: string
+    }) => {
       const { data, error, response } = await getApiClient().POST('/debate-challenges', {
         body,
       })
@@ -145,6 +153,161 @@ export function useRespondToDebateChallenge(challengeId: string) {
       queryClient.invalidateQueries({ queryKey: ['debate-challenges', challengeId] })
       queryClient.invalidateQueries({ queryKey: ['debate-challenges'] })
       queryClient.invalidateQueries({ queryKey: ['debates'] })
+      queryClient.invalidateQueries({ queryKey: ['river'] })
     },
   })
 }
+
+export function useRemoveDebateMessage(debateId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (messageId: string) => {
+      const { data, error, response } = await getApiClient().DELETE('/debates/{debateId}/messages/{messageId}', {
+        params: { path: { debateId, messageId } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['debate', debateId, 'transcript'] })
+    },
+  })
+}
+
+export function useMuteDebateParticipant(debateId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (campaignId: string) => {
+      const { data, error, response } = await getApiClient().POST('/debates/{debateId}/participants/{campaignId}/mute', {
+        params: { path: { debateId, campaignId } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['debate', debateId] })
+    },
+  })
+}
+
+export function useUnmuteDebateParticipant(debateId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (campaignId: string) => {
+      const { data, error, response } = await getApiClient().POST('/debates/{debateId}/participants/{campaignId}/unmute', {
+        params: { path: { debateId, campaignId } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['debate', debateId] })
+    },
+  })
+}
+
+export function useRemoveDebateParticipant(debateId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (campaignId: string) => {
+      const { data, error, response } = await getApiClient().POST('/debates/{debateId}/participants/{campaignId}/remove', {
+        params: { path: { debateId, campaignId } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['debate', debateId] })
+    },
+  })
+}
+
+export function useSubmitDebateReaction(debateId: string) {
+  return useMutation({
+    mutationFn: async (kind: string) => {
+      const { data, error, response } = await getApiClient().POST('/debates/{debateId}/reactions', {
+        params: { path: { debateId } },
+        body: { kind },
+      })
+      if (error) throwApiError((response as any).status, error as any)
+      return data!
+    },
+  })
+}
+
+export function useAdvanceDebateRound(debateId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await getApiClient().POST('/debates/{debateId}/rounds/next', {
+        params: { path: { debateId } },
+      })
+      if (error) throwApiError((response as any).status, error as any)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['debate', debateId] })
+    },
+  })
+}
+
+export function useStartDebateRoundTimer(debateId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { duration: number; activeSpeakerId?: string | null }) => {
+      const { data, error, response } = await getApiClient().POST('/debates/{debateId}/timer/start', {
+        params: { path: { debateId } },
+        body: input,
+      })
+      if (error) throwApiError((response as any).status, error as any)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['debate', debateId] })
+    },
+  })
+}
+
+export function useCastDebateAudienceVote(debateId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (campaignId: string) => {
+      const { data, error, response } = await getApiClient().POST('/debates/{debateId}/vote', {
+        params: { path: { debateId } },
+        body: { campaignId },
+      })
+      if (error) throwApiError((response as any).status, error as any)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['debate', debateId, 'results'] })
+    },
+  })
+}
+
+export function useDebateResults(debateId: string) {
+  return useQuery({
+    queryKey: ['debate', debateId, 'results'],
+    queryFn: async () => {
+      const { data, error, response } = await getApiClient().GET('/debates/{debateId}/results', {
+        params: { path: { debateId } },
+      })
+      if (error) throwApiError((response as any).status, error as any)
+      return data!
+    },
+  })
+}
+
+export function useDebateReports(debateId: string) {
+  return useQuery({
+    queryKey: ['debate', debateId, 'reports'],
+    queryFn: async () => {
+      const { data, error, response } = await getApiClient().GET('/debates/{debateId}/reports', {
+        params: { path: { debateId } },
+      })
+      if (error) throwApiError((response as any).status, error as any)
+      return data!
+    },
+  })
+}
+

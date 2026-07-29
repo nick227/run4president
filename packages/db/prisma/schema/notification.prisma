@@ -14,21 +14,30 @@ enum NotificationType {
 }
 
 model Notification {
-  id          String           @id @default(cuid())
-  userId      String
-  type        NotificationType
-  actorId     String?
-  subjectType String?
-  subjectId   String?
-  groupKey    String?
-  isRead      Boolean          @default(false)
-  readAt      DateTime?
-  payloadJson Json?
-  createdAt   DateTime         @default(now())
+  id                String           @id @default(cuid())
+  userId            String
+  type              NotificationType
+  // Stable per-(user, event) key — retries / double-fires must not create
+  // duplicate inbox rows. Enforced by @@unique([userId, dedupeKey]).
+  dedupeKey         String
+  // Resolved at write time so Inbox never N+1s subject entities.
+  title             String
+  body              String?
+  href              String?
+  actorDisplayName  String?
+  actorId           String?
+  subjectType       String?
+  subjectId         String?
+  groupKey          String?
+  isRead            Boolean          @default(false)
+  readAt            DateTime?
+  payloadJson       Json?
+  createdAt         DateTime         @default(now())
 
   user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
   actor User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
 
+  @@unique([userId, dedupeKey])
   @@index([userId, isRead, createdAt])
   @@index([userId, groupKey])
 }

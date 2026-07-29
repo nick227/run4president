@@ -29,7 +29,7 @@ async function createPost(campaignId: string, body: string, visibility = 'PUBLIC
     method: 'POST',
     url: '/posts',
     headers: asAuth(testUserId),
-    payload: { campaignId, body, kind: 'TEXT', visibility },
+    payload: { campaignId, body, format: 'SHORT', visibility },
   })
 }
 
@@ -207,7 +207,7 @@ describe('persisted posts + River worker (real database)', () => {
         payloadJson: {
           postId: 'malformed-post',
           campaignId: null,
-          kind: 'TEXT',
+          format: 'SHORT',
           body: 'Repaired',
           visibility: 'PUBLIC',
           moderationState: 'CLEAN',

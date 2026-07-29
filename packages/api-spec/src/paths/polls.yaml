@@ -141,6 +141,28 @@ publish:
                 data: { $ref: '../openapi.yaml#/components/schemas/Poll' }
       '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
 
+unpublish:
+  post:
+    operationId: unpublishPoll
+    summary: Return a published poll to draft.
+    description: Allowed only before the poll has completed responses; its River card is tombstoned in the same event stream.
+    tags: [polls]
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Poll returned to draft
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Poll' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
 close:
   post:
     operationId: closePoll
@@ -161,6 +183,33 @@ close:
               properties:
                 data: { $ref: '../openapi.yaml#/components/schemas/Poll' }
       '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+inlineVote:
+  post:
+    operationId: voteInlinePoll
+    summary: Cast one inline River vote.
+    description: Atomically creates the caller's response and answer, completes it, and requests an aggregate refresh of the existing River card.
+    tags: [polls]
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/InlinePollVoteInput' }
+    responses:
+      '200':
+        description: Vote recorded, with the latest aggregate
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/InlinePollVoteResult' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
 
 results:
   get:

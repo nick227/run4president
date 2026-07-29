@@ -3,7 +3,7 @@ import type { Debate } from '@/domain/entities/debate/debate.model'
 import { Link } from 'react-router-dom'
 
 export function buildDebateRecordConfig(debate: Debate): RecordConfig {
-  const isLive = debate.status === 'LIVE' || debate.status === 'PAUSED'
+  const isLive = debate.status === 'LIVE' || debate.status === 'INTERRUPTED'
   return {
     variant: debate.status === 'ARCHIVED' ? 'archived' : debate.status === 'SCHEDULED' ? 'scheduled' : 'public',
     title: `${debate.format.replaceAll('_', ' ')} debate`,

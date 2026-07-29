@@ -20,7 +20,7 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(data.password, 12)
     const user = await db.user.create({
       data: { email: data.email, passwordHash },
-      include: { campaign: { select: { id: true } } },
+      include: { campaign: { select: { id: true, handle: true } } },
     })
     const { rawToken } = await this._createSession(user.id)
     return { user, rawToken }
@@ -29,7 +29,7 @@ export class AuthService {
   async login(data: { email: string; password: string }) {
     const user = await db.user.findUnique({
       where: { email: data.email },
-      include: { campaign: { select: { id: true } } },
+      include: { campaign: { select: { id: true, handle: true } } },
     })
     if (!user || user.deletedAt) throw { statusCode: 401, message: 'Invalid credentials' }
 

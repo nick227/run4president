@@ -19,22 +19,12 @@ function notImplemented(request: any, reply: any) {
 
 export const listPositions = notImplemented
 export const upsertPosition = notImplemented
-export const listTopics = notImplemented
-export const getTopic = notImplemented
-export const listQuestions = notImplemented
 export const createQuestion = notImplemented
-export const getQuestion = notImplemented
 export const updateQuestionStatus = notImplemented
 export const getRankings = notImplemented
 export const listCampaignEndorsements = notImplemented
 export const createEndorsement = notImplemented
 export const revokeEndorsement = notImplemented
-export const listComments = notImplemented
-export const createComment = notImplemented
-export const deleteComment = notImplemented
-export const listReactions = notImplemented
-export const createReaction = notImplemented
-export const deleteReaction = notImplemented
 export const listFollows = notImplemented
 export const createFollow = notImplemented
 export const deleteFollow = notImplemented

@@ -14,15 +14,19 @@ describe('listQuestions', () => {
     expect(res.statusCode).toBe(401)
   })
 
-  it('responds 501 not implemented — this module has not been built yet', async () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /questions', async () => {
     const res = await app.inject({
       method: 'GET',
       url: '/questions',
       headers: asAuth(testUserId),
       
     })
-    expect(res.statusCode).toBe(501)
-    expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
+    expect(res.statusCode).toBe(200)
+    await validateResponse('listQuestions', 200, res.json())
   })
 })
 
@@ -51,15 +55,19 @@ describe('getQuestion', () => {
     expect(res.statusCode).toBe(401)
   })
 
-  it('responds 501 not implemented — this module has not been built yet', async () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /questions/{questionId}', async () => {
     const res = await app.inject({
       method: 'GET',
       url: '/questions/test-value',
       headers: asAuth(testUserId),
       
     })
-    expect(res.statusCode).toBe(501)
-    expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
+    expect(res.statusCode).toBe(200)
+    await validateResponse('getQuestion', 200, res.json())
   })
 })
 

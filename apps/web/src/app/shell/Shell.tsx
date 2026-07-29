@@ -1,27 +1,31 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { Home, Users, UserRound, ClipboardList, Landmark, LogOut, type LucideIcon } from 'lucide-react'
+import { Home, Users, UserRound, ClipboardList, Landmark, LogOut, MessageSquare, BookOpen, Bell, type LucideIcon } from 'lucide-react'
 import { useLogoutCommand } from '@/application/commands/auth.commands'
 import { useCurrentUserQuery } from '@/application/queries/auth.queries'
+import { useUnreadNotificationCount } from '@project/sdk'
 import { cn } from '@/presentation/ui/cn'
 import { Button } from '@/presentation/ui/forms/Button'
 
-type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean }
+type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number }
 
 export function Shell() {
   const logout = useLogoutCommand()
   const navigate = useNavigate()
   const me = useCurrentUserQuery()
-  const campaignId = me.data?.data?.campaignId
+  const campaignHandle = me.data?.data?.campaignHandle
+  const unread = useUnreadNotificationCount()
+  const unreadCount = unread.data?.data?.count ?? 0
 
-  // Candidates must use `end` — Profile lives under `/campaigns/:id`, and
-  // without `end` NavLink treats that as an active Candidates match.
   const navItems: NavItem[] = [
     { to: '/', label: 'River', icon: Home, end: true },
+    { to: '/stories', label: 'Stories', icon: BookOpen },
     { to: '/campaigns', label: 'Candidates', icon: Users, end: true },
     { to: '/elections', label: 'Elections', icon: Landmark },
     { to: '/polls', label: 'Polls', icon: ClipboardList },
+    { to: '/debates', label: 'Debates', icon: MessageSquare },
+    { to: '/inbox', label: 'Inbox', icon: Bell, badge: unreadCount },
     {
-      to: campaignId ? `/campaigns/${campaignId}` : '/onboarding',
+      to: campaignHandle ? `/${campaignHandle}` : '/onboarding',
       label: 'Profile',
       icon: UserRound,
       end: true,
@@ -61,7 +65,14 @@ export function Shell() {
                 )
               }
             >
-              <item.icon size={20} />
+              <span className="relative">
+                <item.icon size={20} />
+                {item.badge ? (
+                  <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                ) : null}
+              </span>
               {item.label}
             </NavLink>
           ))}
@@ -100,7 +111,14 @@ export function Shell() {
                 )
               }
             >
-              <item.icon size={22} strokeWidth={2.25} />
+              <span className="relative">
+                <item.icon size={22} strokeWidth={2.25} />
+                {item.badge ? (
+                  <span className="absolute -top-1 -right-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[9px] font-bold text-primary-foreground">
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                ) : null}
+              </span>
               <span>{item.label}</span>
             </NavLink>
           ))}

@@ -15,12 +15,12 @@ describe('notifications (real database)', () => {
     // Two notifications sharing a groupKey collapse to the newest; one
     // ungrouped notification always stands alone.
     await db.notification.create({
-      data: { userId: testUserId, type: 'NEW_FOLLOW', groupKey: 'follow:campaign-1', createdAt: new Date(Date.now() - 2000) },
+      data: { userId: testUserId, type: 'NEW_FOLLOW', dedupeKey: 'test-follow-1', title: 'New follower', groupKey: 'follow:campaign-1', createdAt: new Date(Date.now() - 2000) },
     })
     const newestGrouped = await db.notification.create({
-      data: { userId: testUserId, type: 'NEW_FOLLOW', groupKey: 'follow:campaign-1', createdAt: new Date(Date.now() - 1000) },
+      data: { userId: testUserId, type: 'NEW_FOLLOW', dedupeKey: 'test-follow-2', title: 'New follower', groupKey: 'follow:campaign-1', createdAt: new Date(Date.now() - 1000) },
     })
-    const ungrouped = await db.notification.create({ data: { userId: testUserId, type: 'SYSTEM' } })
+    const ungrouped = await db.notification.create({ data: { userId: testUserId, type: 'SYSTEM', dedupeKey: 'test-system-1', title: 'System notice' } })
 
     const listRes = await app.inject({ method: 'GET', url: '/notifications', headers: asAuth(testUserId) })
     expect(listRes.statusCode, listRes.body).toBe(200)
@@ -49,7 +49,7 @@ describe('notifications (real database)', () => {
     expect(afterFullRead.json().data.count).toBe(0)
 
     // Another user's notifications are untouched by testUserId's mark-read.
-    await db.notification.create({ data: { userId: testOtherUserId, type: 'SYSTEM' } })
+    await db.notification.create({ data: { userId: testOtherUserId, type: 'SYSTEM', dedupeKey: 'test-system-other', title: 'System notice' } })
     const otherUnreadRes = await app.inject({ method: 'GET', url: '/notifications/unread-count', headers: asAuth(testOtherUserId) })
     expect(otherUnreadRes.json().data.count).toBe(1)
   })
@@ -58,7 +58,7 @@ describe('notifications (real database)', () => {
 describe('moderation (real database)', () => {
   it('report creates/reuses a case -> action actually mutates the target entity, not just the audit trail', async () => {
     const post = await db.post.create({
-      data: { authorType: 'CAMPAIGN', kind: 'TEXT', body: 'Reported content', moderationState: 'CLEAN' },
+      data: { authorType: 'CAMPAIGN', format: 'SHORT', body: 'Reported content', moderationState: 'CLEAN' },
     })
 
     // --- filing a report opens a moderation case ---

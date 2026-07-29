@@ -13,6 +13,7 @@ Question:
         - MULTIPLE_CHOICE
         - YES_NO
         - SCALE
+        - RATING
         - RANKING
         - SHORT_TEXT
         - LONG_TEXT
@@ -28,6 +29,7 @@ Question:
         properties:
           value: { type: string }
           label: { type: string }
+          imageUrl: { type: string, nullable: true, description: "Resolved at question-creation time — a self-authored poll answer's image, if any." }
     topicId: { type: string, nullable: true }
     status:
       type: string
@@ -49,6 +51,7 @@ CreateQuestionInput:
         - MULTIPLE_CHOICE
         - YES_NO
         - SCALE
+        - RATING
         - RANKING
         - SHORT_TEXT
         - LONG_TEXT

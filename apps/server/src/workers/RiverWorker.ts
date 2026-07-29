@@ -7,17 +7,24 @@ const PROJECTABLE_VISIBILITIES = new Set(['PUBLIC', 'AUTHENTICATED'])
 type PostEventPayload = {
   postId: string
   campaignId?: string | null
+  creatorType?: 'CAMPAIGN' | 'SYSTEM'
   creatorDisplayName?: string | null
   creatorAvatarUrl?: string | null
   body?: string | null
-  kind: string
+  format: 'SHORT' | 'STORY' | 'PAGE'
+  title?: string | null
+  excerpt?: string | null
+  slug?: string | null
   visibility: string
   moderationState: string
   deletedAt?: string | null
   publishedAt: string
-  mediaThumbnailUrl?: string | null
+  thumbnailUrl?: string | null
   mediaUrl?: string | null
   mediaKind?: string | null
+  categoryId?: string | null
+  categoryName?: string | null
+  tags?: Array<{ id: string; slug: string; name: string }>
   topicIds?: string[]
 }
 
@@ -29,6 +36,7 @@ type GenericRiverPayload = {
     creatorCampaignId?: string | null
     partyId?: string | null
     publishedAt: string
+    sortAt?: string
     visibility: 'PUBLIC' | 'AUTHENTICATED'
     renderKind: string
     renderPayload: Record<string, unknown>
@@ -42,15 +50,15 @@ function isPostPayload(value: unknown): value is PostEventPayload {
   const payload = value as Record<string, unknown>
   return (
     typeof payload.postId === 'string' &&
-    typeof payload.kind === 'string' &&
+    typeof payload.format === 'string' &&
     typeof payload.visibility === 'string' &&
     typeof payload.moderationState === 'string' &&
     typeof payload.publishedAt === 'string'
   )
 }
 
-function renderKind(kind: string) {
-  return `post_${kind.toLowerCase()}`
+function renderKind(format: string) {
+  return `post_${format.toLowerCase()}`
 }
 
 function isGenericRiverPayload(value: unknown): value is GenericRiverPayload {
@@ -212,6 +220,10 @@ export class RiverWorker {
       throw new Error(`Invalid post event payload for ${event.id}`)
     }
     const payload = event.payloadJson
+    if (payload.format === 'PAGE') {
+      await tx.riverItem.deleteMany({ where: { sourceEntityType: 'Post', sourceEntityId: event.entityId } })
+      return
+    }
     const existing = await tx.riverItem.findUnique({
       where: { dedupeKey: `post:${event.entityId}` },
       select: { sourceEntityVersion: true },
@@ -233,17 +245,22 @@ export class RiverWorker {
         sourceEntityType: 'Post',
         sourceEntityId: event.entityId,
         sourceEntityVersion: event.entityVersion,
-        creatorType: 'CAMPAIGN',
+        creatorType: payload.creatorType ?? 'CAMPAIGN',
         creatorCampaignId: payload.campaignId ?? null,
-        publishedAt: new Date(payload.publishedAt),
+        publishedAt: new Date(payload.sortAt ?? payload.publishedAt),
         visibility: payload.visibility,
-        renderKind: renderKind(payload.kind),
+        renderKind: renderKind(payload.format),
         renderPayloadJson: {
+          postFormat: payload.format,
           creatorDisplayName: payload.creatorDisplayName,
           creatorAvatarUrl: payload.creatorAvatarUrl,
-          title: payload.body,
-          excerpt: payload.body,
-          mediaThumbnailUrl: payload.mediaThumbnailUrl,
+          title: payload.title ?? payload.excerpt,
+          excerpt: payload.excerpt,
+          categoryId: payload.categoryId,
+          categoryName: payload.categoryName,
+          tags: payload.tags ?? [],
+          thumbnailUrl: payload.thumbnailUrl,
+          mediaThumbnailUrl: payload.thumbnailUrl,
           mediaUrl: payload.mediaUrl,
           mediaKind: payload.mediaKind,
         },
@@ -254,15 +271,21 @@ export class RiverWorker {
       },
       update: {
         sourceEntityVersion: event.entityVersion,
+        ...(payload.sortAt ? { publishedAt: new Date(payload.sortAt) } : {}),
         creatorCampaignId: payload.campaignId ?? null,
         visibility: payload.visibility,
-        renderKind: renderKind(payload.kind),
+        renderKind: renderKind(payload.format),
         renderPayloadJson: {
+          postFormat: payload.format,
           creatorDisplayName: payload.creatorDisplayName,
           creatorAvatarUrl: payload.creatorAvatarUrl,
-          title: payload.body,
-          excerpt: payload.body,
-          mediaThumbnailUrl: payload.mediaThumbnailUrl,
+          title: payload.title ?? payload.excerpt,
+          excerpt: payload.excerpt,
+          categoryId: payload.categoryId,
+          categoryName: payload.categoryName,
+          tags: payload.tags ?? [],
+          thumbnailUrl: payload.thumbnailUrl,
+          mediaThumbnailUrl: payload.thumbnailUrl,
           mediaUrl: payload.mediaUrl,
           mediaKind: payload.mediaKind,
         },
@@ -291,6 +314,18 @@ export class RiverWorker {
     if (existing && existing.sourceEntityVersion >= event.entityVersion) return
 
     const visible = !payload.suppressed && PROJECTABLE_VISIBILITIES.has(payload.visibility)
+    const renderPayload = payload.renderPayload as Record<string, unknown>
+    const standardizedLifecycle = renderPayload.schemaVersion === 1
+      && typeof renderPayload.lifecycleState === 'string'
+    if (standardizedLifecycle) {
+      await tx.riverItem.deleteMany({
+        where: {
+          sourceEntityType: payload.sourceEntityType,
+          sourceEntityId: event.entityId,
+          dedupeKey: { not: payload.dedupeKey },
+        },
+      })
+    }
     const item = await tx.riverItem.upsert({
       where: { dedupeKey: payload.dedupeKey },
       create: {

@@ -1,6 +1,15 @@
 import { db } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
 import { appendPostEvent, POST_INCLUDE } from './PostService'
+import { appendPollRiverEvent } from './PollService'
+import { appendDebateRiverEvent, DEBATE_INCLUDE } from './DebateService'
+
+const POLL_INCLUDE = {
+  pollQuestions: {
+    include: { questionVersion: true },
+    orderBy: { order: 'asc' as const },
+  },
+}
 
 const POLICY_VERSION = 'v1'
 
@@ -167,6 +176,24 @@ export class ModerationService {
             include: POST_INCLUDE,
           })
           await appendPostEvent(tx, post, 'PostModerated')
+        } else if (targetType === 'POLL') {
+          const poll = await tx.poll.update({
+            where: { id: targetId },
+            data: {
+              moderationState: 'UNDER_REVIEW',
+              version: { increment: 1 },
+              riverVersion: { increment: 1 },
+            },
+            include: POLL_INCLUDE,
+          })
+          await appendPollRiverEvent(tx, poll, 'PollModerated')
+        } else if (targetType === 'DEBATE') {
+          const debate = await tx.debate.update({
+            where: { id: targetId },
+            data: { moderationState: 'UNDER_REVIEW', version: { increment: 1 } },
+            include: DEBATE_INCLUDE,
+          })
+          await appendDebateRiverEvent(tx, debate, 'DebateModerated')
         } else if (targetType === 'COMMENT') {
           await tx.comment.update({ where: { id: targetId }, data: { status: 'HIDDEN' } })
         }
@@ -183,6 +210,30 @@ export class ModerationService {
             include: POST_INCLUDE,
           })
           await appendPostEvent(tx, post, 'PostModerated')
+        } else if (targetType === 'POLL') {
+          const poll = await tx.poll.update({
+            where: { id: targetId },
+            data: {
+              moderationState: 'REMOVED',
+              status: 'CANCELED',
+              version: { increment: 1 },
+              riverVersion: { increment: 1 },
+            },
+            include: POLL_INCLUDE,
+          })
+          await appendPollRiverEvent(tx, poll, 'PollModerated')
+        } else if (targetType === 'DEBATE') {
+          const debate = await tx.debate.update({
+            where: { id: targetId },
+            data: {
+              moderationState: 'REMOVED',
+              status: 'CANCELED',
+              endedAt: new Date(),
+              version: { increment: 1 },
+            },
+            include: DEBATE_INCLUDE,
+          })
+          await appendDebateRiverEvent(tx, debate, 'DebateModerated')
         } else if (targetType === 'COMMENT') {
           await tx.comment.update({ where: { id: targetId }, data: { status: 'REMOVED', deletedAt: new Date() } })
         }
@@ -199,17 +250,28 @@ export class ModerationService {
         break
       case 'REMOVE_PARTICIPANT':
         if (targetType === 'DEBATE_PARTICIPANT') {
-          await tx.debateParticipant.update({ where: { id: targetId }, data: { status: 'REMOVED' } })
+          const participant = await tx.debateParticipant.update({
+            where: { id: targetId },
+            data: { status: 'REMOVED' },
+          })
+          const debate = await tx.debate.update({
+            where: { id: participant.debateId },
+            data: { version: { increment: 1 } },
+            include: DEBATE_INCLUDE,
+          })
+          await appendDebateRiverEvent(tx, debate, 'DebateParticipantsUpdated')
         }
         break
       case 'TERMINATE_EVENT':
         if (targetType === 'DEBATE') {
-          const debate = await tx.debate.findUnique({ where: { id: targetId }, select: { status: true } })
-          if (debate) {
-            await tx.debate.update({
+          const existing = await tx.debate.findUnique({ where: { id: targetId }, select: { status: true } })
+          if (existing) {
+            const debate = await tx.debate.update({
               where: { id: targetId },
-              data: { status: debate.status === 'SCHEDULED' ? 'CANCELED' : 'COMPLETED', version: { increment: 1 } },
+              data: { status: 'CANCELED', endedAt: new Date(), version: { increment: 1 } },
+              include: DEBATE_INCLUDE,
             })
+            await appendDebateRiverEvent(tx, debate, 'DebateCanceled')
           }
         }
         break

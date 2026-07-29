@@ -58,6 +58,10 @@ model Poll {
   // "Debate audience voting" — these are Poll records, not CandidateVote).
   debateId               String?
   purpose                String?                @db.Text
+  // Optional short blurb shown alongside the question — only used by the
+  // simple poll builder; platform/bank-backed polls leave this null.
+  description            String?                @db.Text
+  thumbnailMediaId       String?
   audience               PollAudience           @default(PUBLIC)
   visibility             Visibility             @default(PUBLIC)
   identityDisclosure     PollIdentityDisclosure @default(PRIVATE_TO_PLATFORM)
@@ -71,12 +75,17 @@ model Poll {
   status                 PollStatus             @default(DRAFT)
   // Optimistic concurrency for owner/admin edits.
   version                Int                    @default(1)
+  // Monotonic version for the River projection. Votes must refresh the
+  // aggregate card without invalidating an owner's edit version.
+  riverVersion           Int                    @default(0)
+  moderationState        ModerationState        @default(CLEAN)
   createdAt              DateTime               @default(now())
   updatedAt              DateTime               @updatedAt
 
   ownerCampaign Campaign?      @relation("PollOwnerCampaign", fields: [ownerCampaignId], references: [id], onDelete: Restrict)
   ownerParty    Party?         @relation("PollOwnerParty", fields: [ownerPartyId], references: [id], onDelete: Restrict)
   debate        Debate?        @relation(fields: [debateId], references: [id], onDelete: SetNull)
+  thumbnailMedia Media?        @relation("PollThumbnailMedia", fields: [thumbnailMediaId], references: [id], onDelete: SetNull)
   pollQuestions PollQuestion[]
   responses     PollResponse[]
 

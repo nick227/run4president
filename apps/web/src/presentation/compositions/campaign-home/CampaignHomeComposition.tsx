@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { FormSurface } from '@/presentation/surfaces/form/FormSurface'
 import { buildLaunchCampaignFormConfig } from '@/presentation/entity-configs/candidate/candidate.form'
@@ -11,7 +11,10 @@ import {
 } from '@/application/commands/media.commands'
 import type { LaunchCampaignFormInput } from '@/domain/entities/candidate/candidate.schema'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
-import { PoliticalDirectionStep } from '@/presentation/capabilities/political-direction-step/PoliticalDirectionStep'
+import {
+  PoliticalDirectionStep,
+  type PoliticalDirectionStepHandle,
+} from '@/presentation/capabilities/political-direction-step/PoliticalDirectionStep'
 import {
   imageDimensions,
   PortraitUploadField,
@@ -21,12 +24,14 @@ import { toast } from 'sonner'
 
 export function CampaignHomeComposition() {
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
   const me = useCurrentUserQuery()
   const campaignId = me.data?.data?.campaignId ?? null
   const existing = useCandidateQuery(campaignId ?? '')
   const uploadMedia = useUploadMediaCommand()
   const removeMedia = useRemoveMediaCommand()
+  const politicalDirectionRef = useRef<PoliticalDirectionStepHandle>(null)
 
   const [hydrated, setHydrated] = useState(false)
   const [defaults, setDefaults] = useState<Partial<LaunchCampaignFormInput>>({})
@@ -37,6 +42,8 @@ export function CampaignHomeComposition() {
   const draftId = campaignId ?? existing.data?.data?.id ?? null
   const draftVersion = existing.data?.data?.version ?? 1
   const existingPortraitUrl = existing.data?.data?.portraitMediaUrl ?? null
+  const isProfileEdit = location.pathname === '/settings/profile'
+  const isPublished = Boolean(existing.data?.data && existing.data.data.status !== 'DRAFT')
 
   useEffect(() => {
     if (hydrated || !existing.data?.data) return
@@ -52,7 +59,16 @@ export function CampaignHomeComposition() {
 
   const config = {
     ...buildLaunchCampaignFormConfig(),
-    submitLabel: draftId ? 'Launch campaign' : 'Create campaign',
+    ...(isProfileEdit
+      ? {
+          mode: 'edit' as const,
+          title: 'Edit public profile',
+          description: 'Your saved changes appear on the same profile everyone sees.',
+          submitLabel: 'Save profile',
+        }
+      : {
+          submitLabel: draftId ? 'Launch campaign' : 'Create campaign',
+        }),
     defaultValues: defaults,
   }
 
@@ -61,8 +77,12 @@ export function CampaignHomeComposition() {
     const client = getApiClient()
     let uploadedPortraitId: string | null = null
     try {
+      if (isProfileEdit) await politicalDirectionRef.current?.save()
+
       let id = draftId
       let version = draftVersion
+      let handle = existing.data?.data?.handle ?? null
+      const shouldLaunch = !existing.data?.data || existing.data.data.status === 'DRAFT'
 
       if (!id) {
         const { data: created, error, response } = await client.POST('/campaigns', {
@@ -73,6 +93,7 @@ export function CampaignHomeComposition() {
         })
         if (error) throwApiError(response.status, error)
         id = created?.data?.id ?? null
+        handle = created?.data?.handle ?? null
         version = created?.data?.version ?? 1
         if (!id) throw new Error('Campaign create returned no id')
         await queryClient.invalidateQueries({ queryKey: ['me'] })
@@ -110,17 +131,21 @@ export function CampaignHomeComposition() {
       )
       if (updateError) throwApiError(updateRes.status, updateError)
       version = updated?.data?.version ?? version + 1
+      handle = updated?.data?.handle ?? handle
 
-      const { error: launchError, response: launchRes } = await client.POST(
-        '/campaigns/{campaignId}/launch',
-        { params: { path: { campaignId: id } } },
-      )
-      if (launchError) throwApiError(launchRes.status, launchError)
+      if (shouldLaunch) {
+        const { error: launchError, response: launchRes } = await client.POST(
+          '/campaigns/{campaignId}/launch',
+          { params: { path: { campaignId: id } } },
+        )
+        if (launchError) throwApiError(launchRes.status, launchError)
+      }
 
       await queryClient.invalidateQueries({ queryKey: ['me'] })
       await queryClient.invalidateQueries({ queryKey: ['campaign', id] })
-      toast.success('Campaign launched')
-      navigate(`/campaigns/${id}`)
+      await queryClient.invalidateQueries({ queryKey: ['campaign', 'handle'] })
+      toast.success(shouldLaunch ? 'Campaign launched' : 'Profile updated')
+      navigate(handle ? `/${handle}` : `/campaigns/${id}`)
     } catch (err) {
       if (uploadedPortraitId) await removeMedia.mutateAsync(uploadedPortraitId).catch(() => undefined)
       toast.error(err instanceof ApiError ? err.message : 'Could not create campaign')
@@ -131,6 +156,14 @@ export function CampaignHomeComposition() {
 
   if (campaignId && !hydrated && existing.isLoading) {
     return <p className="text-sm text-muted-foreground">Loading your draft…</p>
+  }
+
+  if (!isProfileEdit && isPublished && existing.data?.data?.handle) {
+    return <Navigate to={`/${existing.data.data.handle}`} replace />
+  }
+
+  if (isProfileEdit && !campaignId && !me.isLoading) {
+    return <Navigate to="/onboarding" replace />
   }
 
   return (
@@ -156,7 +189,7 @@ export function CampaignHomeComposition() {
           />
           <section className="space-y-3">
             <h2 className="text-sm font-medium">Political direction</h2>
-            <PoliticalDirectionStep />
+            <PoliticalDirectionStep ref={politicalDirectionRef} deferred={isProfileEdit} />
           </section>
           <section className="space-y-3 rounded-lg border p-4">
             <h2 className="text-sm font-medium">Intro video</h2>

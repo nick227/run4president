@@ -18,7 +18,7 @@ export async function bearerAuth(request: any, _reply: any, _params: any) {
 
   const session = await db.session.findUnique({
     where: { tokenHash: hashToken(rawToken) },
-    include: { user: { include: { campaign: { select: { id: true } } } } },
+    include: { user: { include: { campaign: { select: { id: true, handle: true } } } } },
   })
 
   if (!session || session.revokedAt || session.expiresAt < new Date() || session.user.deletedAt) {

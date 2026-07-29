@@ -27,8 +27,20 @@ export type Poll = {
   purpose?: string | null
   status: PollStatus
   ownerType: PollOwnerType
+  ownerCampaignId?: string | null
   allowRevision: boolean
   allowPartialCompletion: boolean
   questions: PollQuestion[]
   slug?: string | null
+}
+
+export type QuestionBankItem = {
+  id: string
+  code: string
+  version: number
+  wording: string
+  answerType: string
+  options?: Array<{ value: string; label: string }> | null
+  topicId?: string | null
+  status: string
 }

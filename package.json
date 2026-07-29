@@ -23,7 +23,11 @@
     "db:format": "pnpm --filter @project/db exec prisma format",
     "river:work": "tsx scripts/river-worker.ts drain",
     "river:watch": "tsx scripts/river-worker.ts watch",
-    "river:rebuild-posts": "tsx scripts/river-worker.ts rebuild-posts"
+    "river:rebuild-posts": "tsx scripts/river-worker.ts rebuild-posts",
+    "river:rebuild-polls": "tsx scripts/river-worker.ts rebuild-polls",
+    "river:replay-poll-failures": "tsx scripts/river-worker.ts replay-poll-failures",
+    "river:rebuild-debates": "tsx scripts/river-worker.ts rebuild-debates",
+    "river:replay-debate-failures": "tsx scripts/river-worker.ts replay-debate-failures"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.0",

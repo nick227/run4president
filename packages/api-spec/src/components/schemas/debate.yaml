@@ -10,6 +10,10 @@ DebateChallenge:
     expiresAt: { type: string, format: date-time, nullable: true }
     status: { type: string, enum: [DRAFT, SENT, ACCEPTED, DECLINED, COUNTERED, EXPIRED, WITHDRAWN, CONVERTED] }
     version: { type: integer }
+    debateId:
+      type: string
+      nullable: true
+      description: Set once the challenge converts to a Debate (status CONVERTED).
     invitees:
       type: array
       items:
@@ -41,7 +45,7 @@ RespondToChallengeInput:
 
 Debate:
   type: object
-  required: [id, format, minParticipants, maxParticipants, startAt, status, version]
+  required: [id, format, minParticipants, maxParticipants, startAt, status, visibility, moderationState, version]
   properties:
     id: { type: string }
     challengeId: { type: string, nullable: true }
@@ -50,8 +54,15 @@ Debate:
     minParticipants: { type: integer }
     maxParticipants: { type: integer }
     startAt: { type: string, format: date-time }
+    startedAt: { type: string, format: date-time, nullable: true }
+    endedAt: { type: string, format: date-time, nullable: true }
     lockAt: { type: string, format: date-time, nullable: true }
     status: { type: string, enum: [SCHEDULED, LIVE, INTERRUPTED, COMPLETED, ARCHIVED, CANCELED] }
+    visibility: { type: string, enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, CONVERSATION_PARTICIPANTS, MODERATORS, ADMINISTRATORS, SYSTEM_ONLY] }
+    moderationState: { type: string, enum: [CLEAN, UNDER_REVIEW, REMOVED] }
+    currentRound: { type: integer }
+    roundEndsAt: { type: string, format: date-time, nullable: true }
+    activeSpeakerId: { type: string, nullable: true }
     version: { type: integer }
     participants:
       type: array
@@ -60,3 +71,6 @@ Debate:
         properties:
           campaignId: { type: string }
           status: { type: string, enum: [INVITED, ACCEPTED, DECLINED, WITHDRAWN, REMOVED, REPLACEMENT_PENDING, CONFIRMED] }
+          publicName: { type: string, nullable: true }
+          ownerId: { type: string, nullable: true }
+          isMuted: { type: boolean }

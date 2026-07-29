@@ -175,6 +175,10 @@ components:
       $ref: './components/schemas/polling.yaml#/PollQuestion'
     PollResponse:
       $ref: './components/schemas/polling.yaml#/PollResponse'
+    InlinePollVoteInput:
+      $ref: './components/schemas/polling.yaml#/InlinePollVoteInput'
+    InlinePollVoteResult:
+      $ref: './components/schemas/polling.yaml#/InlinePollVoteResult'
     PollAnswer:
       $ref: './components/schemas/polling.yaml#/PollAnswer'
     SubmitPollAnswerInput:
@@ -285,6 +289,7 @@ paths:
 
   # --- campaigns ---
   /campaigns: { $ref: './paths/campaigns.yaml#/collection' }
+  /profiles/{handle}: { $ref: './paths/campaigns.yaml#/byHandle' }
   /campaigns/{campaignId}: { $ref: './paths/campaigns.yaml#/byId' }
   /campaigns/{campaignId}/launch: { $ref: './paths/campaigns.yaml#/launch' }
   /campaigns/{campaignId}/suspend: { $ref: './paths/campaigns.yaml#/suspend' }
@@ -301,6 +306,7 @@ paths:
   # --- posts ---
   /posts: { $ref: './paths/posts.yaml#/collection' }
   /posts/{postId}: { $ref: './paths/posts.yaml#/byId' }
+  /pages/{slug}: { $ref: './paths/posts.yaml#/pageBySlug' }
 
   # --- media ---
   /media/uploads: { $ref: './paths/media.yaml#/uploads' }
@@ -322,7 +328,9 @@ paths:
   /polls/by-slug/{slug}: { $ref: './paths/polls.yaml#/bySlug' }
   /polls/{pollId}: { $ref: './paths/polls.yaml#/byId' }
   /polls/{pollId}/publish: { $ref: './paths/polls.yaml#/publish' }
+  /polls/{pollId}/unpublish: { $ref: './paths/polls.yaml#/unpublish' }
   /polls/{pollId}/close: { $ref: './paths/polls.yaml#/close' }
+  /polls/{pollId}/vote: { $ref: './paths/polls.yaml#/inlineVote' }
   /polls/{pollId}/results: { $ref: './paths/polls.yaml#/results' }
   /polls/{pollId}/responses: { $ref: './paths/polls.yaml#/responses' }
   /polls/{pollId}/responses/me: { $ref: './paths/polls.yaml#/myResponse' }
@@ -366,6 +374,18 @@ paths:
   /debates/{debateId}/complete: { $ref: './paths/debates.yaml#/complete' }
   /debates/{debateId}/transcript: { $ref: './paths/debates.yaml#/transcript' }
   /debates/{debateId}/messages: { $ref: './paths/debates.yaml#/messages' }
+  /debates/{debateId}/events: { $ref: './paths/debates.yaml#/events' }
+  /debates/{debateId}/messages/{messageId}: { $ref: './paths/debates.yaml#/removeMessage' }
+  /debates/{debateId}/participants/{campaignId}/mute: { $ref: './paths/debates.yaml#/muteParticipant' }
+  /debates/{debateId}/participants/{campaignId}/unmute: { $ref: './paths/debates.yaml#/unmuteParticipant' }
+  /debates/{debateId}/participants/{campaignId}/remove: { $ref: './paths/debates.yaml#/removeParticipant' }
+  /debates/{debateId}/reactions: { $ref: './paths/debates.yaml#/submitReaction' }
+  /debates/{debateId}/reports: { $ref: './paths/debates.yaml#/getDebateReports' }
+  /debates/{debateId}/rounds/next: { $ref: './paths/debates.yaml#/advanceRound' }
+  /debates/{debateId}/timer/start: { $ref: './paths/debates.yaml#/startRoundTimer' }
+  /debates/{debateId}/vote: { $ref: './paths/debates.yaml#/castAudienceVote' }
+  /debates/{debateId}/results: { $ref: './paths/debates.yaml#/getDebateResults' }
+
 
   # --- conversations / messaging ---
   /conversations: { $ref: './paths/conversations.yaml#/collection' }

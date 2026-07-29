@@ -1,6 +1,6 @@
 Notification:
   type: object
-  required: [id, type, isRead, createdAt]
+  required: [id, type, dedupeKey, title, isRead, createdAt]
   properties:
     id: { type: string }
     type:
@@ -18,6 +18,11 @@ Notification:
         - MODERATION_NOTICE
         - MESSAGE_RECEIVED
         - SYSTEM
+    dedupeKey: { type: string }
+    title: { type: string }
+    body: { type: string, nullable: true }
+    href: { type: string, nullable: true, description: "Deep-link path for Inbox row navigation (e.g. /challenges/:id)." }
+    actorDisplayName: { type: string, nullable: true }
     actorId: { type: string, nullable: true }
     subjectType: { type: string, nullable: true }
     subjectId: { type: string, nullable: true }

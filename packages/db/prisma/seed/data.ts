@@ -24,6 +24,68 @@ export const TOPICS = [
   { slug: 'technology-privacy', name: 'Technology & Privacy', description: 'Data privacy, AI policy and digital rights.' },
 ] as const
 
+export const BLOG_CATEGORIES = [
+  { slug: 'blog-news', name: 'News' },
+  { slug: 'blog-buzz', name: 'Buzz' },
+  { slug: 'blog-ideas', name: 'Ideas' },
+  { slug: 'blog-proposals', name: 'Proposals' },
+  { slug: 'blog-opinions', name: 'Opinions' },
+  { slug: 'blog-funny', name: 'Funny' },
+  { slug: 'blog-announcements', name: 'Announcements' },
+] as const
+
+export const STORY_SEEDS = [
+  {
+    categorySlug: 'blog-news',
+    title: 'Campaigns bring neighborhood listening tour to six cities',
+    body:
+      'Candidates from across the platform are taking the campaign conversation into libraries, union halls, schools, and neighborhood centers this month.\n\nEach stop will publish a written recap, the questions residents asked, and concrete follow-up commitments so participation produces a durable public record.',
+    tagSlugs: ['economy', 'education'],
+  },
+  {
+    categorySlug: 'blog-buzz',
+    title: 'The five questions candidates cannot stop talking about',
+    body:
+      'This week’s most discussed questions cut across wages, healthcare costs, student debt, privacy, and the pace of climate investment.\n\nThe interesting signal is not that everyone agrees. It is that candidates are getting more specific about tradeoffs and giving voters clearer positions to compare.',
+    tagSlugs: ['economy', 'healthcare', 'technology-privacy'],
+  },
+  {
+    categorySlug: 'blog-ideas',
+    title: 'What if every federal program shipped with a public scorecard?',
+    body:
+      'A useful public scorecard would begin with a small set of promised outcomes, publish the underlying data, and show progress without burying residents in agency jargon.\n\nThe goal is not another dashboard. It is a compact accountability agreement that lets anyone see whether a program is working and what will change when it is not.',
+    tagSlugs: ['technology-privacy', 'economy'],
+  },
+  {
+    categorySlug: 'blog-proposals',
+    title: 'A practical plan for lowering the cost of primary care',
+    body:
+      'This proposal combines transparent cash prices, expanded community health centers, simpler enrollment, and incentives for preventative visits before problems become emergencies.\n\nIt would phase in region by region, publish access and outcome measures quarterly, and require an independent review before national expansion.',
+    tagSlugs: ['healthcare', 'economy'],
+  },
+  {
+    categorySlug: 'blog-opinions',
+    title: 'Political disagreement works better when claims stay testable',
+    body:
+      'Strong opinions are part of democratic life. The problem begins when a position becomes impossible to question, measure, or revise.\n\nCandidates should say what evidence could change their minds, distinguish values from factual claims, and correct the record plainly when new information arrives.',
+    tagSlugs: ['education', 'technology-privacy'],
+  },
+  {
+    categorySlug: 'blog-funny',
+    title: 'Official ranking of campaign snacks by filibuster durability',
+    body:
+      'Trail mix has excellent floor time but creates unacceptable raisin controversy. Pretzels poll well until the water runs out. A banana is efficient but politically vulnerable after fifteen minutes in a canvas tote.\n\nThe unity ticket is peanut butter crackers, with an allergy-safe coalition partner available at every event.',
+    tagSlugs: ['economy'],
+  },
+  {
+    categorySlug: 'blog-announcements',
+    title: 'Stories are now open to every active campaign',
+    body:
+      'The new Stories section is live. Active campaigns can publish titled, categorized long-form posts with a dedicated thumbnail, civic-topic tags, and optional video.\n\nAnnouncements remain reserved for platform administrators. Every story also appears as a summary in the River and opens into the universal post detail experience.',
+    tagSlugs: ['technology-privacy'],
+  },
+] as const
+
 export type QuestionSeed = {
   code: string
   version: number
@@ -273,14 +335,14 @@ export const DEBATE_TOPICS = [
   'Education funding and school choice',
 ] as const
 
-export const POST_KINDS_BY_WEIGHT: Array<'TEXT' | 'IMAGE' | 'VIDEO' | 'MILESTONE'> = [
-  'TEXT',
-  'TEXT',
-  'TEXT',
+export const POST_MEDIA_BY_WEIGHT: Array<'NONE' | 'IMAGE' | 'VIDEO'> = [
+  'NONE',
+  'NONE',
+  'NONE',
   'IMAGE',
   'IMAGE',
   'VIDEO',
-  'MILESTONE',
+  'NONE',
 ]
 
 export function pickN<T>(arr: readonly T[], n: number): T[] {

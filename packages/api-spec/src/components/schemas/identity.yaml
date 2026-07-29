@@ -9,6 +9,7 @@ User:
     # Lets the client route onboarding (null) vs. dashboard (set)
     # immediately after auth, with no follow-up "do I have a campaign" call.
     campaignId: { type: string, nullable: true }
+    campaignHandle: { type: string, nullable: true }
     suspendedAt: { type: string, format: date-time, nullable: true }
     createdAt: { type: string, format: date-time }
 

@@ -45,6 +45,36 @@ export function useCampaign(campaignId: string) {
   })
 }
 
+export function useCampaignByHandle(handle: string) {
+  return useQuery({
+    queryKey: ['campaign', 'handle', handle.toLowerCase()],
+    queryFn: async () => {
+      const { data, error, response } = await getApiClient().GET('/profiles/{handle}', {
+        params: { path: { handle: handle.toLowerCase() } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    enabled: Boolean(handle),
+  })
+}
+
+export function useCampaignPosts(campaignId: string) {
+  return useInfiniteQuery({
+    queryKey: ['campaign', campaignId, 'posts'],
+    queryFn: async ({ pageParam }) => {
+      const { data, error, response } = await getApiClient().GET('/campaigns/{campaignId}/posts', {
+        params: { path: { campaignId }, query: { cursor: pageParam, limit: 20 } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    getNextPageParam: (lastPage) => lastPage.meta.nextCursor ?? undefined,
+    initialPageParam: undefined as string | undefined,
+    enabled: Boolean(campaignId),
+  })
+}
+
 export function useCampaignPollResponses(campaignId: string) {
   return useInfiniteQuery({
     queryKey: ['campaign', campaignId, 'poll-responses'],

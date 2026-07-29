@@ -27,7 +27,7 @@ export function riverItemTypeLabel(item: RiverItem): string {
     case 'Poll':
       return 'Poll'
     case 'Debate':
-      return item.renderKind.includes('archived') ? 'Debate archive' : 'Debate'
+      return item.renderPayload.lifecycleState === 'PAST' ? 'Debate record' : 'Debate'
     case 'Party':
       return 'Party'
     case 'Campaign':

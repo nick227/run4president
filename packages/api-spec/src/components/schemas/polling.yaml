@@ -1,6 +1,6 @@
 Poll:
   type: object
-  required: [id, ownerType, audience, visibility, identityDisclosure, status, version]
+  required: [id, ownerType, audience, visibility, identityDisclosure, status, moderationState, version]
   properties:
     id: { type: string }
     slug: { type: string, nullable: true, description: "Stable handle for well-known polls (e.g. political-direction). Null for ordinary polls." }
@@ -9,6 +9,8 @@ Poll:
     ownerPartyId: { type: string, nullable: true }
     debateId: { type: string, nullable: true }
     purpose: { type: string, nullable: true }
+    description: { type: string, nullable: true, description: "Optional short blurb — only set by the simple poll builder." }
+    thumbnailMediaUrl: { type: string, nullable: true }
     audience: { type: string, enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, INVITE_ONLY] }
     visibility: { type: string, enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, CONVERSATION_PARTICIPANTS, MODERATORS, ADMINISTRATORS, SYSTEM_ONLY] }
     # See 05_DOMAIN_MODEL.md decisions log — this is honestly "does the
@@ -21,6 +23,7 @@ Poll:
     resultVisibility: { type: string, enum: [LIVE, ON_CLOSE, MANUAL] }
     methodologyVersion: { type: string }
     status: { type: string, enum: [DRAFT, SCHEDULED, ACTIVE, CLOSED, ARCHIVED, CANCELED] }
+    moderationState: { type: string, enum: [CLEAN, UNDER_REVIEW, REMOVED] }
     version: { type: integer }
     questions:
       type: array
@@ -35,6 +38,8 @@ CreatePollInput:
     ownerCampaignId: { type: string }
     ownerPartyId: { type: string }
     purpose: { type: string, maxLength: 2000 }
+    description: { type: string, maxLength: 300, description: "Optional short blurb — simple poll builder only." }
+    thumbnailMediaId: { type: string }
     slug: { type: string, maxLength: 64, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', description: "Optional stable handle for well-known platform polls." }
     audience: { type: string, enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, INVITE_ONLY] }
     identityDisclosure: { type: string, enum: [PUBLIC, PRIVATE_TO_PLATFORM, PSEUDONYMOUS] }
@@ -48,11 +53,30 @@ CreatePollInput:
       minItems: 1
       items:
         type: object
-        required: [questionVersionId, order]
+        required: [order]
+        description: Exactly one of questionVersionId (existing bank question) or newQuestion (inline, self-authored) must be set.
         properties:
           questionVersionId: { type: string, description: Question.id — each row IS one immutable version. }
           order: { type: integer }
-          config: { type: object, additionalProperties: true }
+          config: { type: object, additionalProperties: true, description: "e.g. { maxSelections } for an inline MULTIPLE_CHOICE question." }
+          newQuestion:
+            type: object
+            description: Inline question authoring for the simple poll builder — mints a new Question row rather than referencing the curated bank.
+            required: [wording, answerType]
+            properties:
+              wording: { type: string, minLength: 1, maxLength: 500 }
+              answerType: { type: string, enum: [SINGLE_CHOICE, MULTIPLE_CHOICE, RATING] }
+              options:
+                type: array
+                minItems: 2
+                maxItems: 10
+                items:
+                  type: object
+                  properties:
+                    value: { type: string }
+                    label: { type: string }
+                    imageMediaId: { type: string }
+              ratingMax: { type: integer, enum: [5, 10] }
 
 UpdatePollInput:
   type: object
@@ -72,6 +96,7 @@ PollQuestion:
     pollId: { type: string }
     questionVersionId: { type: string }
     order: { type: integer }
+    config: { type: object, additionalProperties: true, nullable: true }
     question: { $ref: './question-bank.yaml#/Question' }
 
 PollResponse:
@@ -111,6 +136,29 @@ SubmitPollAnswerInput:
   properties:
     requestId: { type: string, description: Idempotency key — protects a revision insert against a retried request creating a spurious extra revision. }
     valueJson: {}
+
+InlinePollVoteInput:
+  type: object
+  required: [requestId, valueJson]
+  properties:
+    requestId: { type: string, minLength: 8, maxLength: 128, description: Idempotency key generated once per client vote attempt. }
+    valueJson: {}
+
+InlinePollVoteResult:
+  type: object
+  required: [response, sampleSize, questions, resultsVisible]
+  properties:
+    response: { $ref: './polling.yaml#/PollResponse' }
+    sampleSize: { type: integer }
+    resultsVisible: { type: boolean }
+    questions:
+      type: array
+      items:
+        type: object
+        required: [pollQuestionId, tally]
+        properties:
+          pollQuestionId: { type: string }
+          tally: { type: object, additionalProperties: true }
 
 PollResults:
   type: object

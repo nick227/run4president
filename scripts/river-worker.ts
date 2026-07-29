@@ -1,5 +1,6 @@
 import 'dotenv/config'
 import { RiverWorker } from '../apps/server/src/workers/RiverWorker'
+import { enqueueDebateRebuildSnapshots } from '../apps/server/src/services/DebateService'
 
 async function main() {
   const worker = new RiverWorker()
@@ -8,9 +9,23 @@ async function main() {
 
   if (command === 'rebuild-posts') {
     console.log(await worker.rebuildPosts(entityIds.length ? entityIds : undefined))
-  } else if (command === 'replay-failures') {
+  } else if (command === 'rebuild-polls') {
+    console.log(await worker.rebuild({ entityType: 'Poll', entityIds: entityIds.length ? entityIds : undefined }))
+  } else if (command === 'rebuild-debates') {
+    const scope = entityIds.length ? entityIds : undefined
+    await enqueueDebateRebuildSnapshots(scope)
+    console.log(await worker.rebuild({ entityType: 'Debate', entityIds: scope }))
+  } else if (
+    command === 'replay-failures'
+    || command === 'replay-poll-failures'
+    || command === 'replay-debate-failures'
+  ) {
     await worker.replayFailures({
-      entityType: 'Post',
+      entityType: command === 'replay-poll-failures'
+        ? 'Poll'
+        : command === 'replay-debate-failures'
+          ? 'Debate'
+          : 'Post',
       entityIds: entityIds.length ? entityIds : undefined,
     })
     console.log(await worker.drain())

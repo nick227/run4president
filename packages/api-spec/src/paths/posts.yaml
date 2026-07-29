@@ -1,4 +1,32 @@
 collection:
+  get:
+    operationId: listPosts
+    summary: List public posts.
+    security: []
+    tags: [posts]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - in: query
+        name: format
+        schema: { type: string, enum: [SHORT, STORY], default: STORY }
+      - in: query
+        name: categoryId
+        schema: { type: string }
+    responses:
+      '200':
+        description: Public post page
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Post' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
   post:
     operationId: createPost
     summary: Create post.
@@ -84,3 +112,25 @@ byId:
               properties:
                 data: {}
       '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+pageBySlug:
+  get:
+    operationId: getPageBySlug
+    summary: Get a public static page by slug.
+    security: []
+    tags: [posts]
+    parameters:
+      - in: path
+        name: slug
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Static page
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Post' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }

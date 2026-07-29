@@ -211,3 +211,265 @@ describe('getDebateTranscript', () => {
     await validateResponse('getDebateTranscript', 200, res.json())
   })
 })
+
+describe('sendDebateMessage', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/debates/test-value/messages' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /debates/{debateId}/messages', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/debates/test-value/messages',
+      headers: asAuth(testUserId),
+      payload: {"body":"x"},
+      
+    })
+    expect(res.statusCode).toBe(201)
+    await validateResponse('sendDebateMessage', 201, res.json())
+  })
+})
+
+describe('getDebateEvents', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'GET', url: '/debates/test-value/events' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /debates/{debateId}/events', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/debates/test-value/events',
+      headers: asAuth(testUserId),
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('getDebateEvents', 200, res.json())
+  })
+})
+
+describe('removeDebateMessage', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'DELETE', url: '/debates/test-value/messages/test-value' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('DELETE /debates/{debateId}/messages/{messageId}', async () => {
+    const res = await app.inject({
+      method: 'DELETE',
+      url: '/debates/test-value/messages/test-value',
+      headers: asAdmin(),
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('removeDebateMessage', 200, res.json())
+  })
+})
+
+describe('muteDebateParticipant', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/debates/test-value/participants/test-value/mute' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /debates/{debateId}/participants/{campaignId}/mute', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/debates/test-value/participants/test-value/mute',
+      headers: asAdmin(),
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('muteDebateParticipant', 200, res.json())
+  })
+})
+
+describe('unmuteDebateParticipant', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/debates/test-value/participants/test-value/unmute' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /debates/{debateId}/participants/{campaignId}/unmute', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/debates/test-value/participants/test-value/unmute',
+      headers: asAdmin(),
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('unmuteDebateParticipant', 200, res.json())
+  })
+})
+
+describe('removeDebateParticipant', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/debates/test-value/participants/test-value/remove' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /debates/{debateId}/participants/{campaignId}/remove', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/debates/test-value/participants/test-value/remove',
+      headers: asAdmin(),
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('removeDebateParticipant', 200, res.json())
+  })
+})
+
+describe('submitDebateReaction', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/debates/test-value/reactions' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /debates/{debateId}/reactions', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/debates/test-value/reactions',
+      headers: asAuth(testUserId),
+      payload: {"kind":"test-value"},
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('submitDebateReaction', 200, res.json())
+  })
+})
+
+describe('getDebateReports', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'GET', url: '/debates/test-value/reports' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /debates/{debateId}/reports', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/debates/test-value/reports',
+      headers: asAdmin(),
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('getDebateReports', 200, res.json())
+  })
+})
+
+describe('advanceDebateRound', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/debates/test-value/rounds/next' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /debates/{debateId}/rounds/next', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/debates/test-value/rounds/next',
+      headers: asAdmin(),
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('advanceDebateRound', 200, res.json())
+  })
+})
+
+describe('startDebateRoundTimer', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/debates/test-value/timer/start' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /debates/{debateId}/timer/start', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/debates/test-value/timer/start',
+      headers: asAdmin(),
+      payload: {"duration":1},
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('startDebateRoundTimer', 200, res.json())
+  })
+})
+
+describe('castDebateAudienceVote', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/debates/test-value/vote' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /debates/{debateId}/vote', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/debates/test-value/vote',
+      headers: asAuth(testUserId),
+      payload: {"campaignId":"test-value"},
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('castDebateAudienceVote', 200, res.json())
+  })
+})
+
+describe('getDebateResults', () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /debates/{debateId}/results', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/debates/test-value/results',
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('getDebateResults', 200, res.json())
+  })
+})

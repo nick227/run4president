@@ -24,7 +24,7 @@ export type RecordConfig = {
   /**
    * Replaces the default title/subtitle/headerActions header block entirely
    * when present. For compositions needing more than a text header — the
-   * candidate headquarters hero being the reference case
+   * candidate profile hero being the reference case
    * (08_DESIGN_SYSTEM_AND_ACCESSIBILITY.md "highest-scrutiny compositions").
    * `title` stays required even when `hero` is set, as a fallback and for
    * consistency with record types that never need one (e.g. Poll).

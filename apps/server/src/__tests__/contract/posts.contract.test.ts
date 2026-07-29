@@ -8,6 +8,22 @@ import { buildTestApp, asAuth, asAdmin, validateResponse, testUserId, testOtherU
 
 const app = buildTestApp()
 
+describe('listPosts', () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /posts', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/posts',
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('listPosts', 200, res.json())
+  })
+})
+
 describe('createPost', () => {
   it('requires auth', async () => {
     const res = await app.inject({ method: 'POST', url: '/posts' })
@@ -23,7 +39,7 @@ describe('createPost', () => {
       method: 'POST',
       url: '/posts',
       headers: asAuth(testUserId),
-      payload: {"body":"x","kind":"TEXT"},
+      payload: {"body":"x"},
       
     })
     expect(res.statusCode).toBe(201)
@@ -89,5 +105,21 @@ describe('deletePost', () => {
     })
     expect(res.statusCode).toBe(200)
     await validateResponse('deletePost', 200, res.json())
+  })
+})
+
+describe('getPageBySlug', () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /pages/{slug}', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/pages/test-value',
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('getPageBySlug', 200, res.json())
   })
 })

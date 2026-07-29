@@ -7,6 +7,16 @@ export async function getPost(request: any, reply: any) {
   return reply.send({ data: post })
 }
 
+export async function listPosts(request: any, reply: any) {
+  const result = await postService.list(request.query)
+  return reply.send(result)
+}
+
+export async function getPageBySlug(request: any, reply: any) {
+  const page = await postService.getPage(request.params.slug)
+  return reply.send({ data: page })
+}
+
 export async function createPost(request: any, reply: any) {
   const post = await postService.create(request.user.id, request.body)
   return reply.status(201).send({ data: post })

@@ -55,6 +55,7 @@ model Campaign {
   debateParticipants        DebateParticipant[]
   riverItems                RiverItem[]               @relation("RiverItemCreatorCampaign")
   pollsOwned                Poll[]                    @relation("PollOwnerCampaign")
+  debateAudienceVotes       DebateAudienceVote[]
 
   @@index([status])
   @@index([currentPartyId])

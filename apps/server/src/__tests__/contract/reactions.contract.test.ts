@@ -9,14 +9,18 @@ import { buildTestApp, asAuth, asAdmin, validateResponse, testUserId, testOtherU
 const app = buildTestApp()
 
 describe('listReactions', () => {
-  it('responds 501 not implemented — this module has not been built yet', async () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /reactions', async () => {
     const res = await app.inject({
       method: 'GET',
       url: '/reactions?subjectType=test-value&subjectId=test-value',
       
     })
-    expect(res.statusCode).toBe(501)
-    expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
+    expect(res.statusCode).toBe(200)
+    await validateResponse('listReactions', 200, res.json())
   })
 })
 
@@ -26,7 +30,11 @@ describe('createReaction', () => {
     expect(res.statusCode).toBe(401)
   })
 
-  it('responds 501 not implemented — this module has not been built yet', async () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /reactions', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/reactions',
@@ -34,8 +42,8 @@ describe('createReaction', () => {
       payload: {"subjectType":"test-value","subjectId":"test-value","kind":"test-value"},
       
     })
-    expect(res.statusCode).toBe(501)
-    expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
+    expect(res.statusCode).toBe(201)
+    await validateResponse('createReaction', 201, res.json())
   })
 })
 
@@ -45,14 +53,18 @@ describe('deleteReaction', () => {
     expect(res.statusCode).toBe(401)
   })
 
-  it('responds 501 not implemented — this module has not been built yet', async () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('DELETE /reactions/{reactionId}', async () => {
     const res = await app.inject({
       method: 'DELETE',
       url: '/reactions/test-value',
       headers: asAuth(testUserId),
       
     })
-    expect(res.statusCode).toBe(501)
-    expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
+    expect(res.statusCode).toBe(200)
+    await validateResponse('deleteReaction', 200, res.json())
   })
 })

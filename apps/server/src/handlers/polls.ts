@@ -23,17 +23,22 @@ export async function getPollBySlug(request: any, reply: any) {
 }
 
 export async function updatePoll(request: any, reply: any) {
-  const poll = await pollService.update(request.params.pollId, request.body)
+  const poll = await pollService.update(request.user.id, request.params.pollId, request.body)
   return reply.send({ data: poll })
 }
 
 export async function publishPoll(request: any, reply: any) {
-  const poll = await pollService.publish(request.params.pollId)
+  const poll = await pollService.publish(request.user.id, request.params.pollId)
+  return reply.send({ data: poll })
+}
+
+export async function unpublishPoll(request: any, reply: any) {
+  const poll = await pollService.unpublish(request.user.id, request.params.pollId)
   return reply.send({ data: poll })
 }
 
 export async function closePoll(request: any, reply: any) {
-  const poll = await pollService.close(request.params.pollId)
+  const poll = await pollService.close(request.user.id, request.params.pollId)
   return reply.send({ data: poll })
 }
 
@@ -68,4 +73,9 @@ export async function submitPollAnswer(request: any, reply: any) {
 export async function completePollResponse(request: any, reply: any) {
   const response = await pollService.completeResponse(request.params.pollId, request.params.responseId, request.user.id)
   return reply.send({ data: response })
+}
+
+export async function voteInlinePoll(request: any, reply: any) {
+  const result = await pollService.voteInline(request.params.pollId, request.user.id, request.body)
+  return reply.send({ data: result })
 }

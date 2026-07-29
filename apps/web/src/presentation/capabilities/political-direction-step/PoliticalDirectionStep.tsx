@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { AnswerControl } from '@/presentation/capabilities/answer-control/AnswerControl'
 import {
   mapPoll,
@@ -18,10 +25,16 @@ import { Skeleton } from '@/presentation/ui/feedback/Skeleton'
 
 type Props = {
   onReadyChange?: (ready: boolean) => void
+  deferred?: boolean
+}
+
+export type PoliticalDirectionStepHandle = {
+  save: () => Promise<void>
 }
 
 /** Onboarding answers for the platform political-direction poll (PUBLIC on HQ). */
-export function PoliticalDirectionStep({ onReadyChange }: Props) {
+export const PoliticalDirectionStep = forwardRef<PoliticalDirectionStepHandle, Props>(
+function PoliticalDirectionStep({ onReadyChange, deferred = false }, ref) {
   const pollQuery = usePollBySlugQuery(POLITICAL_DIRECTION_POLL_SLUG)
   const poll = pollQuery.data?.data ? mapPoll(pollQuery.data.data) : null
   const pollId = poll?.id ?? ''
@@ -33,6 +46,7 @@ export function PoliticalDirectionStep({ onReadyChange }: Props) {
   const completeResponse = useCompletePollResponseCommand(pollId, responseId ?? '')
 
   const [answered, setAnswered] = useState<Record<string, boolean>>({})
+  const [pendingAnswers, setPendingAnswers] = useState<Record<string, unknown>>({})
   const [completedLocally, setCompletedLocally] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
   const [startAttempt, setStartAttempt] = useState(0)
@@ -53,6 +67,32 @@ export function PoliticalDirectionStep({ onReadyChange }: Props) {
   useEffect(() => {
     onReadyChange?.(ready || allAnswered)
   }, [ready, allAnswered, onReadyChange])
+
+  useImperativeHandle(ref, () => ({
+    save: async () => {
+      const entries = Object.entries(pendingAnswers)
+      if (!entries.length || alreadyComplete || completedLocally) return
+      if (!responseId) throw new Error('Political direction is not ready to save')
+
+      for (const [pollQuestionId, valueJson] of entries) {
+        await submitAnswer.mutateAsync({
+          pollQuestionId,
+          valueJson,
+          requestId: crypto.randomUUID(),
+        })
+      }
+
+      const next = { ...answered }
+      for (const [questionId] of entries) next[questionId] = true
+      setAnswered(next)
+      setPendingAnswers({})
+
+      if (questions.every((question) => next[question.id])) {
+        await completeResponse.mutateAsync()
+        setCompletedLocally(true)
+      }
+    },
+  }))
 
   useEffect(() => {
     if (!pollId || myResponse.isLoading || myResponse.data?.data || alreadyComplete) return
@@ -116,7 +156,7 @@ export function PoliticalDirectionStep({ onReadyChange }: Props) {
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        These answers are public on your campaign headquarters so voters can see your political
+        These answers are public on your profile so voters can see your political
         direction at a glance.
       </p>
       {questions.map((q) => (
@@ -126,6 +166,14 @@ export function PoliticalDirectionStep({ onReadyChange }: Props) {
           wording={q.wording}
           options={q.options ?? undefined}
           isSubmitting={submitAnswer.isPending || completeResponse.isPending}
+          hideSubmit={deferred}
+          onValueChange={
+            deferred
+              ? (valueJson) => {
+                  setPendingAnswers((current) => ({ ...current, [q.id]: valueJson }))
+                }
+              : undefined
+          }
           onSubmit={async (valueJson) => {
             if (!responseId) return
             try {
@@ -150,4 +198,4 @@ export function PoliticalDirectionStep({ onReadyChange }: Props) {
       ))}
     </div>
   )
-}
+})

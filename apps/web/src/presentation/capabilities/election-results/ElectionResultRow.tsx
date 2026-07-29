@@ -51,7 +51,7 @@ export function ElectionResultRow({
           verificationStatus={candidate.verificationStatus}
           portraitUrl={candidate.portraitMediaUrl}
           location={candidate.location}
-          nameHref={`/campaigns/${campaignId}`}
+          nameHref={`/${candidate.handle}`}
           showParty={false}
           size="sm"
         />

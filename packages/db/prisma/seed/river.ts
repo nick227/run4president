@@ -4,7 +4,13 @@ import { db } from '../../src/client'
 // entities so the River exercises every clickable source type and view variant.
 export async function seedRiverItems() {
   const [posts, campaigns, parties, polls, debates, mediaLinks] = await Promise.all([
-    db.post.findMany({ where: { deletedAt: null } }),
+    db.post.findMany({
+      where: { deletedAt: null },
+      include: {
+        thumbnailMedia: true,
+        postTopics: { include: { topic: { include: { parent: true } } } },
+      },
+    }),
     db.campaign.findMany({ include: { portraitMedia: true } }),
     db.party.findMany(),
     db.poll.findMany({
@@ -44,11 +50,12 @@ export async function seedRiverItems() {
     renderPayload: Record<string, unknown>
     moderationState?: string
     dedupeSuffix?: string
+    topicIds?: string[]
   }) {
     const dedupeKey = opts.dedupeSuffix
       ? `${opts.sourceEntityType}:${opts.sourceEntityId}:${opts.dedupeSuffix}`
       : `${opts.sourceEntityType}:${opts.sourceEntityId}`
-    await db.riverItem.create({
+    const item = await db.riverItem.create({
       data: {
         sourceEntityType: opts.sourceEntityType,
         sourceEntityId: opts.sourceEntityId,
@@ -65,6 +72,11 @@ export async function seedRiverItems() {
         producingEventId: `seed:${dedupeKey}`,
       },
     })
+    if (opts.topicIds?.length) {
+      await db.riverItemTopic.createMany({
+        data: [...new Set(opts.topicIds)].map((topicId) => ({ riverItemId: item.id, topicId })),
+      })
+    }
     itemCount++
   }
 
@@ -97,14 +109,16 @@ export async function seedRiverItems() {
   for (const post of posts) {
     const campaign = post.campaignId ? campaignById.get(post.campaignId) : null
     const media = mediaByPostId.get(post.id)
-    const kind = post.kind.toLowerCase()
-    const title =
-      post.kind === 'MILESTONE'
-        ? post.body?.slice(0, 100) ?? 'Campaign milestone'
-        : post.body
-          ? post.body.slice(0, 80)
-          : `${post.kind} post`
+    if (post.format === 'PAGE') continue
+    const title = post.title ?? post.body?.slice(0, 80) ?? 'Post'
     const affiliatedPartyId = campaign?.currentPartyId ?? null
+    const categoryLink = post.postTopics.find(
+      (link) => link.topic.parent?.slug === 'blog-categories',
+    )
+    const tags = post.postTopics
+      .filter((link) => link.topic.parent?.slug !== 'blog-categories')
+      .map((link) => ({ id: link.topic.id, slug: link.topic.slug, name: link.topic.name }))
+    const thumbnail = post.thumbnailMedia ?? media
 
     await createItem({
       sourceEntityType: 'Post',
@@ -114,14 +128,21 @@ export async function seedRiverItems() {
       partyId: affiliatedPartyId,
       publishedAt: post.createdAt,
       visibility: post.visibility,
-      renderKind: `post.${kind}`,
+      renderKind: `post_${post.format.toLowerCase()}`,
+      topicIds: post.postTopics.map((link) => link.topicId),
       renderPayload: {
+        postFormat: post.format,
         title,
         excerpt: post.body && post.body.length > 80 ? post.body : undefined,
         creatorDisplayName: campaign?.publicName ?? 'Run For President',
         creatorAvatarUrl: campaign?.portraitMedia?.thumbnailUrl ?? campaign?.portraitMedia?.url ?? undefined,
-        mediaThumbnailUrl: media?.thumbnailUrl ?? media?.url ?? undefined,
-        mediaKind: media?.kind === 'VIDEO' ? 'video' : media?.kind === 'IMAGE' ? 'image' : undefined,
+        categoryId: categoryLink?.topic.id,
+        categoryName: categoryLink?.topic.name,
+        tags,
+        thumbnailUrl: thumbnail?.thumbnailUrl ?? thumbnail?.url ?? undefined,
+        mediaThumbnailUrl: thumbnail?.thumbnailUrl ?? thumbnail?.url ?? undefined,
+        mediaUrl: thumbnail?.url ?? undefined,
+        mediaKind: thumbnail?.kind === 'VIDEO' ? 'video' : thumbnail?.kind === 'IMAGE' ? 'image' : undefined,
         partyName: partyName(affiliatedPartyId),
       },
       moderationState: post.moderationState,

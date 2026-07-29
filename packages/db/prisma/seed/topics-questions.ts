@@ -1,10 +1,23 @@
 import { db } from '../../src/client'
-import { QUESTIONS, TOPICS } from './data'
+import { BLOG_CATEGORIES, QUESTIONS, TOPICS } from './data'
 
 export async function seedTopicsAndQuestions() {
   const topics: Record<string, Awaited<ReturnType<typeof db.topic.create>>> = {}
   for (const t of TOPICS) {
     topics[t.slug] = await db.topic.create({ data: t })
+  }
+  const blogCategoryGroup = await db.topic.create({
+    data: {
+      slug: 'blog-categories',
+      name: 'Blog categories',
+      description: 'Protected category taxonomy for long-form stories.',
+    },
+  })
+  topics[blogCategoryGroup.slug] = blogCategoryGroup
+  for (const category of BLOG_CATEGORIES) {
+    topics[category.slug] = await db.topic.create({
+      data: { ...category, parentId: blogCategoryGroup.id },
+    })
   }
 
   // code -> version -> created row, so a later version can link

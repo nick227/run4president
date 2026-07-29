@@ -7,7 +7,7 @@ export function buildCandidateCollectionConfig(): CollectionConfig<CandidateSumm
   return {
     variant: 'directory',
     title: 'Candidates',
-    description: 'Browse campaign headquarters and cast your vote.',
+    description: 'Browse profile and cast your vote.',
     emptyTitle: 'No candidates yet',
     emptyDescription: 'Campaigns will appear here once launched.',
     getItemKey: (item) => item.id,
@@ -20,7 +20,7 @@ export function buildCandidateCollectionConfig(): CollectionConfig<CandidateSumm
           verificationStatus={item.verificationStatus}
           portraitUrl={item.portraitMediaUrl}
           location={item.location}
-          nameHref={`/campaigns/${item.id}`}
+          nameHref={`/${item.handle}`}
           showParty={false}
           size="sm"
         />

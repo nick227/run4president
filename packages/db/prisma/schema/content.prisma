@@ -28,15 +28,10 @@ enum PostAuthorType {
   SYSTEM
 }
 
-enum PostKind {
-  TEXT
-  IMAGE
-  AUDIO
-  VIDEO
-  POLL_SHARE
-  DEBATE_ANNOUNCEMENT
-  PARTY_UPDATE
-  MILESTONE
+enum PostFormat {
+  SHORT
+  STORY
+  PAGE
 }
 
 // Shared audience-policy enum (02_PRODUCT_REQUIREMENTS.md "Privacy and
@@ -96,9 +91,11 @@ model Media {
   owner                  User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   object                 MediaObject?
   postMedia              PostMedia[]
+  thumbnailForPosts      Post[]       @relation("PostThumbnailMedia")
   messageAttachments     Message[]
   portraitForCampaigns   Campaign[]   @relation("CampaignPortraitMedia")
   introVideoForCampaigns Campaign[]   @relation("CampaignIntroVideoMedia")
+  thumbnailForPolls      Poll[]       @relation("PollThumbnailMedia")
 
   @@index([ownerId])
   @@index([status])
@@ -121,26 +118,31 @@ model MediaObject {
 }
 
 model Post {
-  id              String          @id @default(cuid())
-  authorType      PostAuthorType
-  campaignId      String?
-  body            String?         @db.Text
-  kind            PostKind
-  visibility      Visibility      @default(PUBLIC)
+  id               String          @id @default(cuid())
+  authorType       PostAuthorType
+  campaignId       String?
+  format           PostFormat      @default(SHORT)
+  title            String?
+  slug             String?         @unique
+  body             String?         @db.Text
+  thumbnailMediaId String?
+  visibility       Visibility      @default(PUBLIC)
   // Aggregate version carried by every post domain event. Projection
   // consumers use it to reject duplicate and out-of-order delivery.
-  version         Int             @default(1)
-  editedAt        DateTime?
-  moderationState ModerationState @default(CLEAN)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-  deletedAt       DateTime?
+  version          Int             @default(1)
+  editedAt         DateTime?
+  moderationState  ModerationState @default(CLEAN)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  deletedAt        DateTime?
 
-  campaign   Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Restrict)
-  postMedia  PostMedia[]
-  postTopics PostTopic[]
+  campaign       Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  thumbnailMedia Media?      @relation("PostThumbnailMedia", fields: [thumbnailMediaId], references: [id], onDelete: Restrict)
+  postMedia      PostMedia[]
+  postTopics     PostTopic[]
 
   @@index([campaignId, createdAt])
+  @@index([format, createdAt])
   @@index([createdAt])
 }
 

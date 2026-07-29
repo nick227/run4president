@@ -9,3 +9,5 @@ export * from './usePosts'
 export * from './useDebates'
 
 export * from './useMedia'
+export * from './useSocial'
+export * from './useNotifications'

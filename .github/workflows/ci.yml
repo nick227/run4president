@@ -25,7 +25,16 @@ jobs:
           --health-retries=5
 
     env:
-      DATABASE_URL: postgresql://postgres:test_secret@127.0.0.1:5432/testdb
+      # Isolated schema, not the database's default "public" — mirrors local
+      # dev (apps/server/.env.test) so the same hard safeguards apply here
+      # too (testEnv.ts refuses to start unless this says schema=test;
+      # setup.ts refuses to TRUNCATE if current_schema() ever resolves to
+      # "public" regardless of what this string claims). The Postgres
+      # container is thrown away after the job either way, but running
+      # against a real isolated schema — created and dropped explicitly
+      # below — keeps CI's behavior identical to local dev instead of
+      # relying on "it's ephemeral so public is fine here."
+      DATABASE_URL: postgresql://postgres:test_secret@127.0.0.1:5432/testdb?schema=test
       SESSION_SECRET: ci-session-secret-not-for-production
       NODE_ENV: test
 
@@ -59,8 +68,15 @@ jobs:
       - name: Check SDK drift
         run: pnpm sdk:check
 
-      - name: Push DB schema
+      - name: Create isolated test schema
+        run: pnpm --filter db test-schema:create
+
+      - name: Push Prisma schema (into the isolated schema only)
         run: pnpm db:push
 
-      - name: Test
-        run: pnpm test
+      - name: Test — unit + contract + integration
+        run: pnpm --filter server test:all
+
+      - name: Drop isolated test schema
+        if: always()
+        run: pnpm --filter db test-schema:drop

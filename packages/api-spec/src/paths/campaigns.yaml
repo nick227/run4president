@@ -1,3 +1,25 @@
+byHandle:
+  get:
+    operationId: getCampaignByHandle
+    summary: Get a public candidate profile by handle.
+    security: []
+    tags: [campaigns]
+    parameters:
+      - in: path
+        name: handle
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Candidate headquarters record
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Campaign' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
 collection:
   get:
     operationId: listCampaigns

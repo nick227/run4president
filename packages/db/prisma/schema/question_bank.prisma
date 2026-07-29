@@ -8,6 +8,10 @@ enum AnswerType {
   MULTIPLE_CHOICE
   YES_NO
   SCALE
+  // User-authored 1-5 or 1-10 rating (see the simple poll builder) — the
+  // configured max lives in optionsJson.ratingMax, distinct from SCALE's
+  // hardcoded 1-5 used by the curated question bank.
+  RATING
   RANKING
   SHORT_TEXT
   LONG_TEXT

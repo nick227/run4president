@@ -8,8 +8,10 @@ build/
 
 # Environment configurations
 .env
+.env.test
 .env*.local
 !.env.example
+!.env.test.example
 
 # Logs and Caches
 *.log

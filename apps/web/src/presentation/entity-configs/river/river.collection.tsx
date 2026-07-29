@@ -13,6 +13,8 @@ import { Link } from 'react-router-dom'
 import { ComposeLink } from '@/presentation/capabilities/posts/LocalPostCard'
 import { NounLink } from '@/presentation/ui/navigation/NounLink'
 import { resolveMediaUrl } from '@/infrastructure/media/urls'
+import { InlinePollCard } from '@/presentation/capabilities/polls/InlinePollCard'
+import { RiverLifecycleMeta } from '@/presentation/capabilities/river/RiverLifecycleMeta'
 
 function payloadText(payload: Record<string, unknown>, key: string): string | null {
   const value = payload[key]
@@ -133,12 +135,14 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
       const participants = payloadParticipants(item.renderPayload)
       const partyHref = riverPartyHref(item)
       const partyName = payloadText(item.renderPayload, 'partyName')
+      const categoryName = payloadText(item.renderPayload, 'categoryName')
 
       return (
         <article className="flex flex-col gap-3 py-1">
           <CreatorBlock item={item} />
 
           <div className="space-y-2 pl-0 sm:pl-14">
+            {categoryName ? <Badge tone="muted">{categoryName}</Badge> : null}
             <NounLink to={href} className="block text-base leading-snug">
               {title}
             </NounLink>
@@ -169,6 +173,8 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
               </p>
             ) : null}
 
+            <RiverLifecycleMeta item={item} />
+
             {mediaUrl ? (
               <MediaThumb url={mediaUrl} kind={mediaKind} />
             ) : item.renderKind.includes('image') || item.renderKind.includes('video') ? (
@@ -176,6 +182,8 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
                 <ImageIcon size={20} aria-hidden="true" />
               </div>
             ) : null}
+
+            {item.sourceEntityType === 'Poll' ? <InlinePollCard item={item} /> : null}
           </div>
         </article>
       )

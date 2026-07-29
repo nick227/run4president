@@ -294,6 +294,31 @@ paths:
                     $ref: '#/components/schemas/Campaign'
         '409':
           $ref: '#/components/responses/Conflict'
+  /profiles/{handle}:
+    get:
+      operationId: getCampaignByHandle
+      summary: Get a public candidate profile by handle.
+      security: []
+      tags:
+        - campaigns
+      parameters:
+        - in: path
+          name: handle
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Candidate headquarters record
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /campaigns/{campaignId}:
     get:
       operationId: getCampaign
@@ -635,6 +660,46 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
   /posts:
+    get:
+      operationId: listPosts
+      summary: List public posts.
+      security: []
+      tags:
+        - posts
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: format
+          schema:
+            type: string
+            enum:
+              - SHORT
+              - STORY
+            default: STORY
+        - in: query
+          name: categoryId
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Public post page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Post'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
     post:
       operationId: createPost
       summary: Create post.
@@ -735,6 +800,31 @@ paths:
                   data: {}
         '403':
           $ref: '#/components/responses/Forbidden'
+  /pages/{slug}:
+    get:
+      operationId: getPageBySlug
+      summary: Get a public static page by slug.
+      security: []
+      tags:
+        - posts
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Static page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Post'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /media/uploads:
     post:
       operationId: createMediaUpload
@@ -2470,6 +2560,342 @@ paths:
                     $ref: '#/components/schemas/Message'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /debates/{debateId}/events:
+    get:
+      operationId: getDebateEvents
+      summary: Stream live debate events (SSE).
+      tags:
+        - debates
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Real-time event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+  /debates/{debateId}/messages/{messageId}:
+    delete:
+      operationId: removeDebateMessage
+      summary: Remove debate message.
+      tags:
+        - debates
+      security:
+        - adminAuth: []
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: messageId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Message removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Message'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /debates/{debateId}/participants/{campaignId}/mute:
+    post:
+      operationId: muteDebateParticipant
+      summary: Mute debate participant.
+      tags:
+        - debates
+      security:
+        - adminAuth: []
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Participant muted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Debate'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /debates/{debateId}/participants/{campaignId}/unmute:
+    post:
+      operationId: unmuteDebateParticipant
+      summary: Unmute debate participant.
+      tags:
+        - debates
+      security:
+        - adminAuth: []
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Participant unmuted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Debate'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /debates/{debateId}/participants/{campaignId}/remove:
+    post:
+      operationId: removeDebateParticipant
+      summary: Remove debate participant.
+      tags:
+        - debates
+      security:
+        - adminAuth: []
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Participant removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Debate'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /debates/{debateId}/reactions:
+    post:
+      operationId: submitDebateReaction
+      summary: Submit a live debate reaction.
+      tags:
+        - debates
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - kind
+              properties:
+                kind:
+                  type: string
+      responses:
+        '200':
+          description: Reaction recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+  /debates/{debateId}/reports:
+    get:
+      operationId: getDebateReports
+      summary: Get open moderation reports for a debate.
+      tags:
+        - debates
+      security:
+        - adminAuth: []
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reports list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Report'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /debates/{debateId}/rounds/next:
+    post:
+      operationId: advanceDebateRound
+      summary: Advance debate round (moderator only).
+      tags:
+        - debates
+      security:
+        - adminAuth: []
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Round advanced
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Debate'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /debates/{debateId}/timer/start:
+    post:
+      operationId: startDebateRoundTimer
+      summary: Start round or speaker timer (moderator only).
+      tags:
+        - debates
+      security:
+        - adminAuth: []
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - duration
+              properties:
+                duration:
+                  type: integer
+                  description: Duration in seconds
+                activeSpeakerId:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Timer started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Debate'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /debates/{debateId}/vote:
+    post:
+      operationId: castDebateAudienceVote
+      summary: Cast an audience vote.
+      tags:
+        - debates
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - campaignId
+              properties:
+                campaignId:
+                  type: string
+      responses:
+        '200':
+          description: Vote cast
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+  /debates/{debateId}/results:
+    get:
+      operationId: getDebateResults
+      summary: Fetch aggregate audience voting results.
+      tags:
+        - debates
+      security: []
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Results breakdown
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        campaignId:
+                          type: string
+                        votes:
+                          type: integer
+                        percentage:
+                          type: number
   /conversations:
     get:
       operationId: listConversations
@@ -3524,6 +3950,9 @@ components:
         campaignId:
           type: string
           nullable: true
+        campaignHandle:
+          type: string
+          nullable: true
         suspendedAt:
           type: string
           format: date-time
@@ -3844,9 +4273,13 @@ components:
       required:
         - id
         - authorType
-        - kind
+        - author
+        - format
         - visibility
         - version
+        - mediaIds
+        - media
+        - tags
         - moderationState
         - createdAt
       properties:
@@ -3860,20 +4293,34 @@ components:
         campaignId:
           type: string
           nullable: true
+        author:
+          type: object
+          required:
+            - displayName
+          properties:
+            campaignId:
+              type: string
+              nullable: true
+            displayName:
+              type: string
+            avatarUrl:
+              type: string
+              nullable: true
+        format:
+          type: string
+          enum:
+            - SHORT
+            - STORY
+            - PAGE
+        title:
+          type: string
+          nullable: true
+        slug:
+          type: string
+          nullable: true
         body:
           type: string
           nullable: true
-        kind:
-          type: string
-          enum:
-            - TEXT
-            - IMAGE
-            - AUDIO
-            - VIDEO
-            - POLL_SHARE
-            - DEBATE_ANNOUNCEMENT
-            - PARTY_UPDATE
-            - MILESTONE
         visibility:
           type: string
           enum:
@@ -3891,6 +4338,37 @@ components:
           type: array
           items:
             type: string
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/Media'
+        thumbnailMediaId:
+          type: string
+          nullable: true
+        category:
+          type: object
+          nullable: true
+          required:
+            - id
+            - slug
+            - name
+          properties:
+            id:
+              type: string
+            slug:
+              type: string
+            name:
+              type: string
+            description:
+              type: string
+              nullable: true
+            parentId:
+              type: string
+              nullable: true
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Topic'
         topicIds:
           type: array
           items:
@@ -3916,24 +4394,29 @@ components:
       type: object
       required:
         - body
-        - kind
       description: Same command backs the full Form, compact composer, and Flow-embedded post creation.
       properties:
         campaignId:
           type: string
+        format:
+          type: string
+          enum:
+            - SHORT
+            - STORY
+            - PAGE
+          default: SHORT
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          maxLength: 100
+          pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
         body:
           type: string
           minLength: 1
-          maxLength: 5000
-        kind:
-          type: string
-          enum:
-            - TEXT
-            - IMAGE
-            - AUDIO
-            - VIDEO
-            - POLL_SHARE
-            - PARTY_UPDATE
+          maxLength: 50000
         visibility:
           type: string
           enum:
@@ -3948,10 +4431,14 @@ components:
           type: array
           items:
             type: string
-        topicIds:
+        categoryTopicId:
+          type: string
+        tagTopicIds:
           type: array
           items:
             type: string
+        thumbnailMediaId:
+          type: string
     UpdatePostInput:
       type: object
       required:
@@ -3960,10 +4447,24 @@ components:
         version:
           type: integer
           minimum: 1
+        format:
+          type: string
+          enum:
+            - SHORT
+            - STORY
+            - PAGE
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          maxLength: 100
+          pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
         body:
           type: string
           minLength: 1
-          maxLength: 5000
+          maxLength: 50000
         visibility:
           type: string
           enum:
@@ -3974,19 +4475,18 @@ components:
             - MODERATORS
             - ADMINISTRATORS
             - SYSTEM_ONLY
-        kind:
-          type: string
-          enum:
-            - TEXT
-            - IMAGE
-            - AUDIO
-            - VIDEO
-            - POLL_SHARE
-            - PARTY_UPDATE
         mediaIds:
           type: array
           items:
             type: string
+        categoryTopicId:
+          type: string
+        tagTopicIds:
+          type: array
+          items:
+            type: string
+        thumbnailMediaId:
+          type: string
     Media:
       type: object
       required:
@@ -4163,6 +4663,7 @@ components:
             - MULTIPLE_CHOICE
             - YES_NO
             - SCALE
+            - RATING
             - RANKING
             - SHORT_TEXT
             - LONG_TEXT
@@ -4180,6 +4681,10 @@ components:
                 type: string
               label:
                 type: string
+              imageUrl:
+                type: string
+                nullable: true
+                description: Resolved at question-creation time — a self-authored poll answer's image, if any.
         topicId:
           type: string
           nullable: true
@@ -4217,6 +4722,7 @@ components:
             - MULTIPLE_CHOICE
             - YES_NO
             - SCALE
+            - RATING
             - RANKING
             - SHORT_TEXT
             - LONG_TEXT
@@ -4272,6 +4778,13 @@ components:
           type: string
           nullable: true
         purpose:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+          description: Optional short blurb — only set by the simple poll builder.
+        thumbnailMediaUrl:
           type: string
           nullable: true
         audience:
@@ -4358,6 +4871,12 @@ components:
         purpose:
           type: string
           maxLength: 2000
+        description:
+          type: string
+          maxLength: 300
+          description: Optional short blurb — simple poll builder only.
+        thumbnailMediaId:
+          type: string
         slug:
           type: string
           maxLength: 64
@@ -4400,8 +4919,8 @@ components:
           items:
             type: object
             required:
-              - questionVersionId
               - order
+            description: Exactly one of questionVersionId (existing bank question) or newQuestion (inline, self-authored) must be set.
             properties:
               questionVersionId:
                 type: string
@@ -4411,6 +4930,42 @@ components:
               config:
                 type: object
                 additionalProperties: true
+                description: e.g. { maxSelections } for an inline MULTIPLE_CHOICE question.
+              newQuestion:
+                type: object
+                description: Inline question authoring for the simple poll builder — mints a new Question row rather than referencing the curated bank.
+                required:
+                  - wording
+                  - answerType
+                properties:
+                  wording:
+                    type: string
+                    minLength: 1
+                    maxLength: 500
+                  answerType:
+                    type: string
+                    enum:
+                      - SINGLE_CHOICE
+                      - MULTIPLE_CHOICE
+                      - RATING
+                  options:
+                    type: array
+                    minItems: 2
+                    maxItems: 10
+                    items:
+                      type: object
+                      properties:
+                        value:
+                          type: string
+                        label:
+                          type: string
+                        imageMediaId:
+                          type: string
+                  ratingMax:
+                    type: integer
+                    enum:
+                      - 5
+                      - 10
     UpdatePollInput:
       type: object
       required:
@@ -4450,6 +5005,10 @@ components:
           type: string
         order:
           type: integer
+        config:
+          type: object
+          additionalProperties: true
+          nullable: true
         question:
           $ref: '#/components/schemas/Question'
     PollResponse:
@@ -5136,6 +5695,10 @@ components:
             - CONVERTED
         version:
           type: integer
+        debateId:
+          type: string
+          nullable: true
+          description: Set once the challenge converts to a Debate (status CONVERTED).
         invitees:
           type: array
           items:
@@ -5200,6 +5763,8 @@ components:
         - maxParticipants
         - startAt
         - status
+        - visibility
+        - moderationState
         - version
       properties:
         id:
@@ -5222,6 +5787,14 @@ components:
         startAt:
           type: string
           format: date-time
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
         lockAt:
           type: string
           format: date-time
@@ -5235,6 +5808,31 @@ components:
             - COMPLETED
             - ARCHIVED
             - CANCELED
+        visibility:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - CONVERSATION_PARTICIPANTS
+            - MODERATORS
+            - ADMINISTRATORS
+            - SYSTEM_ONLY
+        moderationState:
+          type: string
+          enum:
+            - CLEAN
+            - UNDER_REVIEW
+            - REMOVED
+        currentRound:
+          type: integer
+        roundEndsAt:
+          type: string
+          format: date-time
+          nullable: true
+        activeSpeakerId:
+          type: string
+          nullable: true
         version:
           type: integer
         participants:
@@ -5260,6 +5858,8 @@ components:
               ownerId:
                 type: string
                 nullable: true
+              isMuted:
+                type: boolean
     Conversation:
       type: object
       required:
@@ -5512,6 +6112,8 @@ components:
       required:
         - id
         - type
+        - dedupeKey
+        - title
         - isRead
         - createdAt
       properties:
@@ -5532,6 +6134,20 @@ components:
             - MODERATION_NOTICE
             - MESSAGE_RECEIVED
             - SYSTEM
+        dedupeKey:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+          nullable: true
+        href:
+          type: string
+          nullable: true
+          description: Deep-link path for Inbox row navigation (e.g. /challenges/:id).
+        actorDisplayName:
+          type: string
+          nullable: true
         actorId:
           type: string
           nullable: true

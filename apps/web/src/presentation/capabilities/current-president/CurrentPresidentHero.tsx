@@ -58,7 +58,7 @@ export function CurrentPresidentHero() {
 
   return (
     <Link
-      to={`/campaigns/${data.campaignId}`}
+      to={candidate ? `/${candidate.handle}` : `/campaigns/${data.campaignId}`}
       className="block rounded-lg border bg-accent/30 p-4 space-y-3 hover:bg-accent/50 transition-colors"
     >
       <div className="flex items-center justify-between gap-2">

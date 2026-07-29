@@ -1,11 +1,20 @@
 import { db } from '../../src/client'
-import { POST_KINDS_BY_WEIGHT, SEED_NOW, daysAgo, faker, placeholderBanner, placeholderPortrait } from './data'
+import {
+  POST_MEDIA_BY_WEIGHT,
+  SEED_NOW,
+  STORY_SEEDS,
+  daysAgo,
+  faker,
+  placeholderBanner,
+  placeholderPortrait,
+} from './data'
 
 type CampaignRow = Awaited<ReturnType<typeof db.campaign.findFirstOrThrow>>
 
 export async function seedPostsAndMedia(campaigns: CampaignRow[]) {
   const active = campaigns.filter((c) => c.status === 'ACTIVE')
   const topics = await db.topic.findMany()
+  const topicBySlug = new Map(topics.map((topic) => [topic.slug, topic]))
   const posts: Awaited<ReturnType<typeof db.post.create>>[] = []
   let mediaCount = 0
 
@@ -29,23 +38,72 @@ export async function seedPostsAndMedia(campaigns: CampaignRow[]) {
     await db.campaign.update({ where: { id: campaign.id }, data: { portraitMediaId: portrait.id } })
   }
 
+  // One deterministic long-form story in every protected blog category.
+  // The announcement is platform-authored; all other stories rotate across
+  // active campaigns. Every story has an explicit thumbnail and civic tags.
+  const admin = await db.user.findFirstOrThrow({ where: { role: 'ADMIN' } })
+  for (const [index, story] of STORY_SEEDS.entries()) {
+    const category = topicBySlug.get(story.categorySlug)
+    if (!category) throw new Error(`Missing seeded story category: ${story.categorySlug}`)
+    const tags = story.tagSlugs.map((slug) => {
+      const topic = topicBySlug.get(slug)
+      if (!topic) throw new Error(`Missing seeded story tag: ${slug}`)
+      return topic
+    })
+    const isAnnouncement = story.categorySlug === 'blog-announcements'
+    const campaign = active[index % active.length]
+    if (!isAnnouncement && !campaign) throw new Error('At least one active campaign is required to seed stories')
+    const ownerId = isAnnouncement ? admin.id : campaign!.ownerId
+    const thumbnail = await db.media.create({
+      data: {
+        ownerId,
+        kind: 'IMAGE',
+        status: 'READY',
+        url: placeholderBanner(`story-${story.categorySlug}`),
+        thumbnailUrl: placeholderBanner(`story-${story.categorySlug}`),
+        width: 1200,
+        height: 675,
+        moderationState: 'CLEAN',
+      },
+    })
+    mediaCount++
+    const post = await db.post.create({
+      data: {
+        authorType: isAnnouncement ? 'SYSTEM' : 'CAMPAIGN',
+        campaignId: isAnnouncement ? null : campaign!.id,
+        format: 'STORY',
+        title: story.title,
+        body: story.body,
+        thumbnailMediaId: thumbnail.id,
+        visibility: 'PUBLIC',
+        moderationState: 'CLEAN',
+        createdAt: daysAgo(index),
+        postMedia: { create: [{ mediaId: thumbnail.id, order: 0 }] },
+        postTopics: {
+          create: [
+            { topicId: category.id },
+            ...tags.map((topic) => ({ topicId: topic.id })),
+          ],
+        },
+      },
+    })
+    posts.push(post)
+  }
+
   // Campaign-authored posts
   for (const campaign of active) {
     const postCount = faker.number.int({ min: 2, max: 4 })
     for (let i = 0; i < postCount; i++) {
-      const kind = faker.helpers.arrayElement(POST_KINDS_BY_WEIGHT)
+      const mediaKind = faker.helpers.arrayElement(POST_MEDIA_BY_WEIGHT)
       const createdAt = faker.date.recent({ days: 60, refDate: SEED_NOW })
-      const body =
-        kind === 'MILESTONE'
-          ? `${campaign.publicName} crossed a new milestone in this campaign.`
-          : faker.lorem.paragraph()
+      const body = faker.lorem.paragraph()
 
       const post = await db.post.create({
         data: {
           authorType: 'CAMPAIGN',
           campaignId: campaign.id,
           body,
-          kind,
+          format: 'SHORT',
           visibility: 'PUBLIC',
           moderationState: 'CLEAN',
           createdAt,
@@ -53,15 +111,15 @@ export async function seedPostsAndMedia(campaigns: CampaignRow[]) {
       })
       posts.push(post)
 
-      if (kind === 'IMAGE' || kind === 'VIDEO') {
+      if (mediaKind === 'IMAGE' || mediaKind === 'VIDEO') {
         const media = await db.media.create({
           data: {
             ownerId: campaign.ownerId,
-            kind: kind === 'IMAGE' ? 'IMAGE' : 'VIDEO',
+            kind: mediaKind,
             status: 'READY',
-            url: kind === 'IMAGE' ? placeholderBanner(`${campaign.handle}-${i}`) : null,
+            url: mediaKind === 'IMAGE' ? placeholderBanner(`${campaign.handle}-${i}`) : null,
             thumbnailUrl: placeholderBanner(`${campaign.handle}-${i}`),
-            durationSeconds: kind === 'VIDEO' ? faker.number.int({ min: 10, max: 30 }) : null,
+            durationSeconds: mediaKind === 'VIDEO' ? faker.number.int({ min: 10, max: 30 }) : null,
             width: 1200,
             height: 675,
             moderationState: 'CLEAN',
@@ -85,7 +143,7 @@ export async function seedPostsAndMedia(campaigns: CampaignRow[]) {
         authorType: 'SYSTEM',
         campaignId: campaign.id,
         body: `${campaign.publicName} launched their campaign for President.`,
-        kind: 'MILESTONE',
+        format: 'SHORT',
         visibility: 'PUBLIC',
         moderationState: 'CLEAN',
         createdAt: campaign.launchedAt,
@@ -105,7 +163,7 @@ export async function seedPostsAndMedia(campaigns: CampaignRow[]) {
       data: {
         authorType: 'SYSTEM',
         body,
-        kind: 'TEXT',
+        format: 'SHORT',
         visibility: 'PUBLIC',
         moderationState: 'CLEAN',
         createdAt: daysAgo(faker.number.int({ min: 0, max: 5 })),
@@ -114,6 +172,6 @@ export async function seedPostsAndMedia(campaigns: CampaignRow[]) {
     posts.push(post)
   }
 
-  console.log(`  ✓ ${posts.length} posts, ${mediaCount} media`)
+  console.log(`  ✓ ${posts.length} posts (${STORY_SEEDS.length} stories), ${mediaCount} media`)
   return posts
 }

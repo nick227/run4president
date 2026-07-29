@@ -1,8 +1,17 @@
-import { useCampaign, useCampaignPollResponses, useCampaigns } from '@project/sdk'
+import {
+  useCampaign,
+  useCampaignByHandle,
+  useCampaignPollResponses,
+  useCampaigns,
+} from '@project/sdk'
 import type { Candidate, CandidateSummary } from '@/domain/entities/candidate/candidate.model'
 
 export function useCandidateQuery(campaignId: string) {
   return useCampaign(campaignId)
+}
+
+export function useCandidateByHandleQuery(handle: string) {
+  return useCampaignByHandle(handle)
 }
 
 export function useCandidateDirectoryQuery(params?: { q?: string }) {

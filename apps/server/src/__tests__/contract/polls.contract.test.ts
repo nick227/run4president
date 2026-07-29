@@ -124,6 +124,28 @@ describe('publishPoll', () => {
   })
 })
 
+describe('unpublishPoll', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/polls/test-value/unpublish' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /polls/{pollId}/unpublish', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/polls/test-value/unpublish',
+      headers: asAuth(testUserId),
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('unpublishPoll', 200, res.json())
+  })
+})
+
 describe('closePoll', () => {
   it('requires auth', async () => {
     const res = await app.inject({ method: 'POST', url: '/polls/test-value/close' })
@@ -143,6 +165,29 @@ describe('closePoll', () => {
     })
     expect(res.statusCode).toBe(200)
     await validateResponse('closePoll', 200, res.json())
+  })
+})
+
+describe('voteInlinePoll', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/polls/test-value/vote' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /polls/{pollId}/vote', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/polls/test-value/vote',
+      headers: asAuth(testUserId),
+      payload: {"requestId":"xxxxxxxx","valueJson":{}},
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('voteInlinePoll', 200, res.json())
   })
 })
 

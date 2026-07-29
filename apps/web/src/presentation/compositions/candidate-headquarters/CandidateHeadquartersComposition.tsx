@@ -1,8 +1,9 @@
-import { useParams } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
 import { RecordSurface } from '@/presentation/surfaces/record/RecordSurface'
 import { buildCandidateRecordConfig } from '@/presentation/entity-configs/candidate/candidate.record'
 import {
   mapCampaignToCandidate,
+  useCandidateByHandleQuery,
   useCandidateQuery,
 } from '@/application/queries/candidate.queries'
 import { useCurrentUserQuery } from '@/application/queries/auth.queries'
@@ -15,12 +16,12 @@ import { CandidatePollAnswers } from '@/presentation/capabilities/candidate-poll
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 
 export function CandidateHeadquartersComposition() {
-  const { campaignId } = useParams<{ campaignId: string }>()
-  const campaign = useCandidateQuery(campaignId!)
+  const { handle } = useParams<{ handle: string }>()
+  const campaign = useCandidateByHandleQuery(handle ?? '')
   const me = useCurrentUserQuery()
-  const eligibility = useVoteEligibilityQuery(campaignId!)
 
   const raw = campaign.data?.data
+  const eligibility = useVoteEligibilityQuery(raw?.id ?? '', { enabled: Boolean(raw?.id) })
   if (!raw && !campaign.isLoading) {
     return <p className="text-muted-foreground">Campaign not found.</p>
   }
@@ -65,9 +66,14 @@ export function CandidateHeadquartersComposition() {
           />
         ) : undefined,
         launchAction:
-          caps?.isOwner && candidate.status === 'DRAFT' ? (
-            <ActionLink to="/onboarding" variant="outline" size="lg" className="primary-action">
-              Continue launch
+          caps?.isOwner ? (
+            <ActionLink
+              to={candidate.status === 'DRAFT' ? '/onboarding' : '/settings/profile'}
+              variant="outline"
+              size="lg"
+              className="primary-action"
+            >
+              {candidate.status === 'DRAFT' ? 'Continue launch' : 'Edit profile'}
             </ActionLink>
           ) : undefined,
         extraSections: [
@@ -98,4 +104,18 @@ export function CandidateHeadquartersComposition() {
       errorMessage={campaign.error ? 'Could not load campaign.' : null}
     />
   )
+}
+
+export function LegacyCampaignRedirectComposition() {
+  const { campaignId } = useParams<{ campaignId: string }>()
+  const campaign = useCandidateQuery(campaignId ?? '')
+
+  if (campaign.isLoading) {
+    return <p className="text-sm text-muted-foreground">Loading profile…</p>
+  }
+  if (!campaign.data?.data) {
+    return <p className="text-sm text-muted-foreground">Campaign not found.</p>
+  }
+
+  return <Navigate to={`/${campaign.data.data.handle}`} replace />
 }

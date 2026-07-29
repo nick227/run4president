@@ -2,6 +2,7 @@ import type { CollectionConfig } from '@/presentation/surfaces/collection/collec
 import type { PollSummary } from '@/domain/entities/poll/poll.model'
 import { Badge } from '@/presentation/ui/layout/Badge'
 import { NounLink } from '@/presentation/ui/navigation/NounLink'
+import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { CampaignNounLink } from '@/presentation/capabilities/campaign-noun/CampaignNounLink'
 import { PartyNounLink } from '@/presentation/capabilities/party-noun/PartyNounLink'
 
@@ -27,6 +28,7 @@ export function buildPollCollectionConfig(): CollectionConfig<PollSummary> {
     variant: 'directory',
     title: 'Polls',
     description: 'Share your answers on the issues.',
+    headerAction: <ActionLink className="whitespace-nowrap" to="/polls/new">Create poll</ActionLink>,
     emptyTitle: 'No polls yet',
     emptyDescription: 'Published polls will appear here.',
     getItemKey: (item) => item.id,

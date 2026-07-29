@@ -1,5 +1,6 @@
 import { db } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
+import { POST_INCLUDE, toPost } from './PostService'
 import { appendRiverDomainEvent } from './DomainEventService'
 
 function toSummary(c: any) {
@@ -32,6 +33,25 @@ function toFull(c: any) {
 }
 
 const includeMedia = { portraitMedia: true, introVideoMedia: true }
+const RESERVED_PROFILE_HANDLES = new Set([
+  'admin',
+  'auth',
+  'campaigns',
+  'capture',
+  'compose',
+  'debates',
+  'elections',
+  'health',
+  'login',
+  'onboarding',
+  'pages',
+  'polls',
+  'posts',
+  'profiles',
+  'register',
+  'settings',
+  'stories',
+])
 
 /** Internal URL slug from a display name. Not a user-facing field. */
 function slugifyHandle(name: string): string {
@@ -85,8 +105,18 @@ export class CampaignService {
     return toFull(campaign)
   }
 
+  async getByHandle(handle: string) {
+    const campaign = await db.campaign.findUnique({
+      where: { handle: handle.toLowerCase() },
+      include: includeMedia,
+    })
+    if (!campaign) throw { statusCode: 404, message: 'Campaign not found' }
+    return toFull(campaign)
+  }
+
   async create(ownerId: string, input: { publicName: string; handle?: string; location?: string }) {
-    const base = (input.handle?.trim() || slugifyHandle(input.publicName)).slice(0, 40)
+    const requestedBase = (input.handle?.trim().toLowerCase() || slugifyHandle(input.publicName)).slice(0, 40)
+    const base = RESERVED_PROFILE_HANDLES.has(requestedBase) ? `user-${requestedBase}`.slice(0, 40) : requestedBase
     for (let n = 0; n < 100; n++) {
       const handle = n === 0 ? base : `${base.slice(0, 36)}-${n + 1}`
       try {
@@ -215,6 +245,9 @@ export class CampaignService {
       where: {
         campaignId,
         deletedAt: null,
+        format: { not: 'PAGE' },
+        visibility: 'PUBLIC',
+        moderationState: { in: ['CLEAN', 'FLAGGED'] },
         ...(cursor
           ? {
               OR: [
@@ -226,6 +259,7 @@ export class CampaignService {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
+      include: POST_INCLUDE,
     })
 
     const hasMore = posts.length > limit
@@ -233,7 +267,7 @@ export class CampaignService {
     const last = items[items.length - 1]
     const nextCursor = hasMore && last ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id }) : null
 
-    return { data: items, meta: { hasMore, nextCursor } }
+    return { data: items.map(toPost), meta: { hasMore, nextCursor } }
   }
 
   // How this candidate answered various polls — 02_PRODUCT_REQUIREMENTS.md

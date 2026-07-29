@@ -17,6 +17,11 @@ export async function getCampaign(request: any, reply: any) {
   return reply.send({ data: campaign })
 }
 
+export async function getCampaignByHandle(request: any, reply: any) {
+  const campaign = await campaignService.getByHandle(request.params.handle)
+  return reply.send({ data: campaign })
+}
+
 export async function updateCampaign(request: any, reply: any) {
   const campaign = await campaignService.update(request.params.campaignId, request.user.id, request.body)
   return reply.send({ data: campaign })

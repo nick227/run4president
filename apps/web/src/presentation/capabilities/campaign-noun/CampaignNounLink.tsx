@@ -14,7 +14,10 @@ export function CampaignNounLink({
   const query = useCandidateQuery(campaignId)
   const name = query.data?.data?.publicName ?? fallback
   return (
-    <NounLink to={`/campaigns/${campaignId}`} className={className}>
+    <NounLink
+      to={query.data?.data?.handle ? `/${query.data.data.handle}` : `/campaigns/${campaignId}`}
+      className={className}
+    >
       {query.isLoading ? fallback : name}
     </NounLink>
   )

@@ -9,25 +9,33 @@ import { buildTestApp, asAuth, asAdmin, validateResponse, testUserId, testOtherU
 const app = buildTestApp()
 
 describe('listTopics', () => {
-  it('responds 501 not implemented — this module has not been built yet', async () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /topics', async () => {
     const res = await app.inject({
       method: 'GET',
       url: '/topics',
       
     })
-    expect(res.statusCode).toBe(501)
-    expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
+    expect(res.statusCode).toBe(200)
+    await validateResponse('listTopics', 200, res.json())
   })
 })
 
 describe('getTopic', () => {
-  it('responds 501 not implemented — this module has not been built yet', async () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /topics/{topicId}', async () => {
     const res = await app.inject({
       method: 'GET',
       url: '/topics/test-value',
       
     })
-    expect(res.statusCode).toBe(501)
-    expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
+    expect(res.statusCode).toBe(200)
+    await validateResponse('getTopic', 200, res.json())
   })
 })

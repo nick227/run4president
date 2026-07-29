@@ -39,7 +39,7 @@ describe('createCampaign', () => {
       method: 'POST',
       url: '/campaigns',
       headers: asAuth(testUserId),
-      payload: {"handle":"xxx","publicName":"x"},
+      payload: {"publicName":"x"},
       
     })
     expect(res.statusCode).toBe(201)

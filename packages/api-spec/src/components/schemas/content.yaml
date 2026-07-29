@@ -8,20 +8,44 @@ ModerationState: &ModerationState
 
 Post:
   type: object
-  required: [id, authorType, kind, visibility, version, moderationState, createdAt]
+  required: [id, authorType, author, format, visibility, version, mediaIds, media, tags, moderationState, createdAt]
   properties:
     id: { type: string }
     authorType: { type: string, enum: [CAMPAIGN, SYSTEM] }
     campaignId: { type: string, nullable: true }
+    author:
+      type: object
+      required: [displayName]
+      properties:
+        campaignId: { type: string, nullable: true }
+        displayName: { type: string }
+        avatarUrl: { type: string, nullable: true }
+    format: { type: string, enum: [SHORT, STORY, PAGE] }
+    title: { type: string, nullable: true }
+    slug: { type: string, nullable: true }
     body: { type: string, nullable: true }
-    kind:
-      type: string
-      enum: [TEXT, IMAGE, AUDIO, VIDEO, POLL_SHARE, DEBATE_ANNOUNCEMENT, PARTY_UPDATE, MILESTONE]
     visibility: *Visibility
     version: { type: integer, minimum: 1 }
     mediaIds:
       type: array
       items: { type: string }
+    media:
+      type: array
+      items: { $ref: '#/Media' }
+    thumbnailMediaId: { type: string, nullable: true }
+    category:
+      type: object
+      nullable: true
+      required: [id, slug, name]
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        parentId: { type: string, nullable: true }
+    tags:
+      type: array
+      items: { $ref: '#/Topic' }
     topicIds:
       type: array
       items: { type: string }
@@ -32,35 +56,42 @@ Post:
 
 CreatePostInput:
   type: object
-  required: [body, kind]
+  required: [body]
   description: Same command backs the full Form, compact composer, and Flow-embedded post creation.
   properties:
     campaignId: { type: string }
-    body: { type: string, minLength: 1, maxLength: 5000 }
-    kind:
-      type: string
-      enum: [TEXT, IMAGE, AUDIO, VIDEO, POLL_SHARE, PARTY_UPDATE]
+    format: { type: string, enum: [SHORT, STORY, PAGE], default: SHORT }
+    title: { type: string, minLength: 1, maxLength: 200 }
+    slug: { type: string, maxLength: 100, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }
+    body: { type: string, minLength: 1, maxLength: 50000 }
     visibility: *Visibility
     mediaIds:
       type: array
       items: { type: string }
-    topicIds:
+    categoryTopicId: { type: string }
+    tagTopicIds:
       type: array
       items: { type: string }
+    thumbnailMediaId: { type: string }
 
 UpdatePostInput:
   type: object
   required: [version]
   properties:
     version: { type: integer, minimum: 1 }
-    body: { type: string, minLength: 1, maxLength: 5000 }
+    format: { type: string, enum: [SHORT, STORY, PAGE] }
+    title: { type: string, minLength: 1, maxLength: 200 }
+    slug: { type: string, maxLength: 100, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }
+    body: { type: string, minLength: 1, maxLength: 50000 }
     visibility: *Visibility
-    kind:
-      type: string
-      enum: [TEXT, IMAGE, AUDIO, VIDEO, POLL_SHARE, PARTY_UPDATE]
     mediaIds:
       type: array
       items: { type: string }
+    categoryTopicId: { type: string }
+    tagTopicIds:
+      type: array
+      items: { type: string }
+    thumbnailMediaId: { type: string }
 
 Media:
   type: object

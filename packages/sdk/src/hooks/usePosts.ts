@@ -1,14 +1,18 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getApiClient } from '../client'
 import { throwApiError } from './apiError'
 
-type CreatePostBody = {
+export type CreatePostBody = {
   campaignId?: string
   body: string
-  kind: 'TEXT' | 'IMAGE' | 'AUDIO' | 'VIDEO' | 'POLL_SHARE' | 'PARTY_UPDATE'
+  format: 'SHORT' | 'STORY' | 'PAGE'
+  title?: string
+  slug?: string
   visibility?: 'PUBLIC' | 'AUTHENTICATED'
   mediaIds?: string[]
-  topicIds?: string[]
+  categoryTopicId?: string
+  tagTopicIds?: string[]
+  thumbnailMediaId?: string
 }
 
 function optimisticRiverItem(input: CreatePostBody, id: string) {
@@ -23,13 +27,43 @@ function optimisticRiverItem(input: CreatePostBody, id: string) {
     publishedAt: now,
     visibility: input.visibility ?? 'PUBLIC',
     resolvedScore: null,
-    renderKind: `post_${input.kind.toLowerCase()}`,
+    renderKind: `post_${input.format.toLowerCase()}`,
     renderPayload: {
-      title: input.body,
+      postFormat: input.format,
+      title: input.title ?? input.body,
       excerpt: input.body,
     },
     moderationState: 'CLEAN' as const,
   }
+}
+
+export function usePosts(params: { format?: 'SHORT' | 'STORY'; categoryId?: string } = {}) {
+  return useInfiniteQuery({
+    queryKey: ['posts', params],
+    queryFn: async ({ pageParam }) => {
+      const { data, error, response } = await getApiClient().GET('/posts', {
+        params: { query: { ...params, cursor: pageParam, limit: 20 } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.meta.nextCursor ?? undefined,
+  })
+}
+
+export function usePageBySlug(slug: string) {
+  return useQuery({
+    queryKey: ['page', slug],
+    queryFn: async () => {
+      const { data, error, response } = await getApiClient().GET('/pages/{slug}', {
+        params: { path: { slug } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    enabled: Boolean(slug),
+  })
 }
 
 function prependRiverItem(current: any, item: any) {
@@ -95,7 +129,17 @@ export function useCreatePost() {
 export function useUpdatePost(postId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (body: { version: number; body?: string; visibility?: 'PUBLIC' | 'AUTHENTICATED' }) => {
+    mutationFn: async (body: {
+      version: number
+      title?: string
+      slug?: string
+      body?: string
+      visibility?: 'PUBLIC' | 'AUTHENTICATED'
+      mediaIds?: string[]
+      categoryTopicId?: string
+      tagTopicIds?: string[]
+      thumbnailMediaId?: string
+    }) => {
       const { data, error, response } = await getApiClient().PATCH('/posts/{postId}', {
         params: { path: { postId } },
         body,

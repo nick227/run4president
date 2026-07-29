@@ -2,8 +2,12 @@ import type { RecordConfig } from '@/presentation/surfaces/record/record.types'
 import type { Poll } from '@/domain/entities/poll/poll.model'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { Badge } from '@/presentation/ui/layout/Badge'
+import { Button } from '@/presentation/ui/forms/Button'
 
-export function buildPollDetailRecordConfig(poll: Poll): RecordConfig {
+export function buildPollDetailRecordConfig(
+  poll: Poll,
+  owner?: { canPublish: boolean; isPublishing: boolean; onPublish: () => void },
+): RecordConfig {
   const canTake = poll.status === 'ACTIVE'
   return {
     variant: 'public',
@@ -12,7 +16,11 @@ export function buildPollDetailRecordConfig(poll: Poll): RecordConfig {
     sections: [
       {
         id: 'action',
-        content: canTake ? (
+        content: owner?.canPublish ? (
+          <Button size="lg" className="primary-action" loading={owner.isPublishing} onClick={owner.onPublish}>
+            Publish poll
+          </Button>
+        ) : canTake ? (
           <ActionLink to={`/polls/${poll.id}/take`} size="lg" className="primary-action">
             Take poll
           </ActionLink>

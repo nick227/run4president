@@ -1,5 +1,5 @@
-import { useMyPollResponse, usePoll, usePollBySlug, usePolls } from '@project/sdk'
-import type { Poll, PollQuestion, PollSummary } from '@/domain/entities/poll/poll.model'
+import { useMyPollResponse, usePoll, usePollBySlug, usePolls, useQuestions } from '@project/sdk'
+import type { Poll, PollQuestion, PollSummary, QuestionBankItem } from '@/domain/entities/poll/poll.model'
 
 export function usePollQuery(pollId: string) {
   return usePoll(pollId)
@@ -19,6 +19,32 @@ export function usePollDirectoryQuery(params?: {
 
 export function useMyPollResponseQuery(pollId: string) {
   return useMyPollResponse(pollId)
+}
+
+export function useQuestionBankQuery(params?: { q?: string }) {
+  return useQuestions({ status: 'ACTIVE', locale: 'en', ...params })
+}
+
+export function mapQuestionBankItem(data: {
+  id: string
+  code: string
+  version: number
+  wording: string
+  answerType: string
+  options?: Array<{ value?: string; label?: string }> | null
+  topicId?: string | null
+  status: string
+}): QuestionBankItem {
+  return {
+    id: data.id,
+    code: data.code,
+    version: data.version,
+    wording: data.wording,
+    answerType: data.answerType,
+    options: data.options?.map((o) => ({ value: o.value ?? '', label: o.label ?? o.value ?? '' })) ?? null,
+    topicId: data.topicId,
+    status: data.status,
+  }
 }
 
 export function mapPollSummary(data: {
@@ -48,6 +74,7 @@ export function mapPoll(data: {
   purpose?: string | null
   status: Poll['status']
   ownerType: Poll['ownerType']
+  ownerCampaignId?: string | null
   slug?: string | null
   allowRevision?: boolean
   allowPartialCompletion?: boolean
@@ -80,6 +107,7 @@ export function mapPoll(data: {
     purpose: data.purpose,
     status: data.status,
     ownerType: data.ownerType,
+    ownerCampaignId: data.ownerCampaignId ?? null,
     slug: data.slug ?? null,
     allowRevision: data.allowRevision ?? false,
     allowPartialCompletion: data.allowPartialCompletion ?? true,

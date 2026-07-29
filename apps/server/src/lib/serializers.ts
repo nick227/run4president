@@ -9,7 +9,7 @@ type UserRow = {
   isVerified: boolean
   suspendedAt: Date | null
   createdAt: Date
-  campaign?: { id: string } | null
+  campaign?: { id: string; handle: string } | null
 }
 
 export function toPublicUser(user: UserRow) {
@@ -19,6 +19,7 @@ export function toPublicUser(user: UserRow) {
     role: user.role,
     isVerified: user.isVerified,
     campaignId: user.campaign?.id ?? null,
+    campaignHandle: user.campaign?.handle ?? null,
     suspendedAt: user.suspendedAt,
     createdAt: user.createdAt,
   }
