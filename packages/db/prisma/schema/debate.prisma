@@ -88,6 +88,10 @@ model Debate {
   // Owning FK to the shared chat channel — see messaging.prisma
   // MessageChannel for why DM and debate chat share one Message table.
   channelId       String?         @unique
+  title           String
+  description     String?
+  // Planned length in minutes — set at create; lockAt is derived as startAt + duration.
+  durationMinutes Int             @default(60)
   format          DebateFormat    @default(ONE_ON_ONE)
   minParticipants Int             @default(2)
   maxParticipants Int             @default(2)

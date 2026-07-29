@@ -19,20 +19,42 @@ async function withCampaign(userId: string, handle: string) {
 }
 
 describe('debate challenges + session lifecycle (real database)', () => {
-  it('challenge -> decline ends a ONE_ON_ONE challenge; a separate challenge -> accept converts to a scheduled Debate -> start/pause/complete -> transcript reuses Message infra', async () => {
+  it('send creates debate immediately; decline cancels; accept confirms; start/pause/complete; transcript reuses Message infra', async () => {
     await withCampaign(testUserId, 'debate-initiator')
     await withCampaign(testOtherUserId, 'debate-invitee')
 
-    // --- decline ends a ONE_ON_ONE challenge outright ---
+    const inviteeCampaign = await db.campaign.findFirstOrThrow({ where: { ownerId: testOtherUserId } })
+
+    // --- instant send creates LIVE debate + inbox rows for creator and invitee ---
     const declineChallengeRes = await app.inject({
       method: 'POST',
       url: '/debate-challenges',
       headers: asAuth(testUserId),
-      payload: { inviteeCampaignIds: [(await db.campaign.findFirstOrThrow({ where: { ownerId: testOtherUserId } })).id] },
+      payload: {
+        title: 'Instant decline test',
+        durationMinutes: 30,
+        inviteeCampaignIds: [inviteeCampaign.id],
+      },
     })
     expect(declineChallengeRes.statusCode, declineChallengeRes.body).toBe(201)
     const declineChallenge = declineChallengeRes.json().data
-    expect(declineChallenge.status).toBe('SENT')
+    expect(declineChallenge.status).toBe('CONVERTED')
+    expect(declineChallenge.debateId).toBeTruthy()
+
+    const creatorNotifs = await db.notification.findMany({
+      where: { userId: testUserId, dedupeKey: `debate_created:${declineChallenge.debateId}` },
+    })
+    expect(creatorNotifs).toHaveLength(1)
+    expect(creatorNotifs[0]!.href).toBe(`/debates/${declineChallenge.debateId}`)
+
+    const inviteeNotifs = await db.notification.findMany({
+      where: { userId: testOtherUserId, dedupeKey: `debate_invite:${declineChallenge.debateId}` },
+    })
+    expect(inviteeNotifs).toHaveLength(1)
+
+    const liveDebate = await db.debate.findUniqueOrThrow({ where: { id: declineChallenge.debateId } })
+    expect(liveDebate.status).toBe('LIVE')
+    expect(liveDebate.title).toBe('Instant decline test')
 
     const declineRes = await app.inject({
       method: 'POST',
@@ -42,8 +64,9 @@ describe('debate challenges + session lifecycle (real database)', () => {
     })
     expect(declineRes.statusCode, declineRes.body).toBe(200)
     expect(declineRes.json().data.status).toBe('DECLINED')
+    const canceled = await db.debate.findUniqueOrThrow({ where: { id: declineChallenge.debateId } })
+    expect(canceled.status).toBe('CANCELED')
 
-    // Responding again after the challenge is closed is a conflict.
     const respondAgainRes = await app.inject({
       method: 'POST',
       url: `/debate-challenges/${declineChallenge.id}/respond`,
@@ -52,20 +75,31 @@ describe('debate challenges + session lifecycle (real database)', () => {
     })
     expect(respondAgainRes.statusCode).toBe(409)
 
-    // --- a fresh challenge, this time accepted, converts to a Debate ---
+    // --- scheduled challenge: Debate SCHEDULED immediately; accept confirms invitee ---
     const initiatorCampaign = await db.campaign.findFirstOrThrow({ where: { ownerId: testUserId } })
-    const inviteeCampaign = await db.campaign.findFirstOrThrow({ where: { ownerId: testOtherUserId } })
+    const future = new Date(Date.now() + 60 * 60_000).toISOString()
 
     const challengeRes = await app.inject({
       method: 'POST',
       url: '/debate-challenges',
       headers: asAuth(testUserId),
-      payload: { inviteeCampaignIds: [inviteeCampaign.id], proposedAt: new Date().toISOString() },
+      payload: {
+        title: 'Scheduled policy debate',
+        description: 'Economy and jobs',
+        durationMinutes: 60,
+        inviteeCampaignIds: [inviteeCampaign.id],
+        proposedAt: future,
+      },
     })
     expect(challengeRes.statusCode, challengeRes.body).toBe(201)
     const challenge = challengeRes.json().data
+    expect(challenge.debateId).toBeTruthy()
 
-    // A stranger (not initiator, not invitee) cannot respond.
+    const debate = await db.debate.findUniqueOrThrow({ where: { id: challenge.debateId } })
+    expect(debate.status).toBe('SCHEDULED')
+    expect(debate.title).toBe('Scheduled policy debate')
+    expect(debate.durationMinutes).toBe(60)
+
     const stranger = await db.user.create({ data: { email: 'debate-stranger@test.local', passwordHash: 'x' } })
     await withCampaign(stranger.id, 'debate-stranger-campaign')
     const strangerRespondRes = await app.inject({
@@ -83,16 +117,17 @@ describe('debate challenges + session lifecycle (real database)', () => {
       payload: { action: 'ACCEPT' },
     })
     expect(acceptRes.statusCode, acceptRes.body).toBe(200)
-    expect(acceptRes.json().data.status).toBe('CONVERTED')
+    expect(acceptRes.json().data.status).toBe('ACCEPTED')
 
-    const debate = await db.debate.findUniqueOrThrow({ where: { challengeId: challenge.id } })
-    expect(debate.status).toBe('SCHEDULED')
-    expect(debate.channelId).not.toBeNull()
+    const inviteeParticipant = await db.debateParticipant.findFirstOrThrow({
+      where: { debateId: debate.id, campaignId: inviteeCampaign.id },
+    })
+    expect(inviteeParticipant.status).toBe('CONFIRMED')
 
     const participantIds = (await db.debateParticipant.findMany({ where: { debateId: debate.id } })).map((p) => p.campaignId).sort()
     expect(participantIds).toEqual([initiatorCampaign.id, inviteeCampaign.id].sort())
 
-    // --- a non-participant cannot start the debate ---
+    // --- creator can cancel is tested separately; stranger cannot start ---
     const strangerStartRes = await app.inject({
       method: 'POST',
       url: `/debates/${debate.id}/start`,
@@ -184,6 +219,8 @@ describe('debate challenges + session lifecycle (real database)', () => {
       data: {
         challengeId: challenge.id,
         channelId: channel.id,
+        title: 'Message gate debate',
+        durationMinutes: 30,
         format: 'ONE_ON_ONE',
         minParticipants: 2,
         maxParticipants: 2,
@@ -336,6 +373,8 @@ describe('debate challenges + session lifecycle (real database)', () => {
       data: {
         challengeId: challenge.id,
         channelId: channel.id,
+        title: 'Audience features debate',
+        durationMinutes: 30,
         format: 'ONE_ON_ONE',
         minParticipants: 2,
         maxParticipants: 2,

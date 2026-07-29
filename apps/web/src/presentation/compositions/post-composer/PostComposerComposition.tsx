@@ -4,17 +4,18 @@ import { useCurrentUserQuery } from '@/application/queries/auth.queries'
 import { mapPost, usePageQuery, usePostQuery, useTopicsQuery } from '@/application/queries/post.queries'
 import { useCreatePostCommand, useUpdatePostCommand } from '@/application/commands/post.commands'
 import { useRemoveMediaCommand, useUploadMediaCommand } from '@/application/commands/media.commands'
-import { VideoCapturePanel } from '@/presentation/capabilities/video-capture/VideoCapturePanel'
 import { useVideoCaptureSession } from '@/presentation/capabilities/video-capture/useVideoCaptureSession'
+import {
+  PostMediaPicker,
+  type PostMediaSelection,
+} from '@/presentation/compositions/post-composer/PostMediaPicker'
 import { Button } from '@/presentation/ui/forms/Button'
 import { Input } from '@/presentation/ui/forms/Input'
-import { SegmentedControl } from '@/presentation/ui/forms/SegmentedControl'
 import { Textarea } from '@/presentation/ui/forms/Textarea'
 import { ApiError } from '@project/sdk'
 import { toast } from 'sonner'
 
 type Format = 'SHORT' | 'STORY' | 'PAGE'
-type Attachment = 'NONE' | 'IMAGE' | 'VIDEO'
 type PublishPhase = 'idle' | 'uploading' | 'processing' | 'publishing'
 
 async function imageDimensions(file: File) {
@@ -51,26 +52,23 @@ export function PostComposerComposition() {
   const removeMedia = useRemoveMediaCommand()
   const videoSession = useVideoCaptureSession()
   const [format, setFormat] = useState<Format>(initialFormat)
-  const [attachment, setAttachment] = useState<Attachment>(initialFormat === 'STORY' ? 'IMAGE' : 'NONE')
+  const [mediaSelection, setMediaSelection] = useState<PostMediaSelection>(null)
   const [title, setTitle] = useState('')
   const [slug, setSlug] = useState('')
   const [body, setBody] = useState('')
   const [categoryTopicId, setCategoryTopicId] = useState('')
-  const [tagTopicIds, setTagTopicIds] = useState<string[]>([])
-  const [imageFile, setImageFile] = useState<File | null>(null)
-  const [storyVideoFile, setStoryVideoFile] = useState<File | null>(null)
-  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
   const [phase, setPhase] = useState<PublishPhase>('idle')
   const [hydratedEditId, setHydratedEditId] = useState<string | null>(null)
 
   const topics = topicsQuery.data?.data ?? []
   const categoryGroup = topics.find((topic) => topic.slug === 'blog-categories')
   const categories = topics.filter((topic) => topic.parentId === categoryGroup?.id)
-  const tags = topics.filter((topic) => !topic.parentId && topic.slug !== 'blog-categories')
 
   useEffect(() => {
-    if (attachment === 'VIDEO' && videoSession.phase === 'idle') void videoSession.connectCamera()
-  }, [attachment, videoSession])
+    if (mediaSelection?.source === 'recording' && videoSession.phase === 'idle') {
+      void videoSession.connectCamera()
+    }
+  }, [mediaSelection, videoSession])
 
   useEffect(() => {
     if (!postToEdit || hydratedEditId === postToEdit.id) return
@@ -79,58 +77,39 @@ export function PostComposerComposition() {
     setSlug(postToEdit.slug ?? '')
     setBody(postToEdit.body ?? '')
     setCategoryTopicId(postToEdit.category?.id ?? '')
-    setTagTopicIds(postToEdit.tags.map((tag) => tag.id))
-    setAttachment(postToEdit.media[0]?.kind === 'VIDEO' ? 'VIDEO' : postToEdit.media.length ? 'IMAGE' : 'NONE')
     setHydratedEditId(postToEdit.id)
   }, [hydratedEditId, postToEdit])
 
-  useEffect(() => () => {
-    if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl)
-  }, [imagePreviewUrl])
-
   const busy = phase !== 'idle' || createPost.isPending || updatePost.isPending || uploadMedia.isPending
-  const hasRequiredMedia =
-    format !== 'STORY' ||
-    (attachment === 'IMAGE' && Boolean(imageFile || postToEdit?.thumbnailMediaId))
+  const hasMedia = Boolean(mediaSelection || postToEdit?.mediaIds.length)
+  const mediaReady =
+    mediaSelection?.source !== 'recording' || Boolean(videoSession.recordedBlob)
   const canAuthor = format === 'PAGE' ? isAdmin : Boolean(campaignId || isAdmin)
   const canPost = Boolean(
     canAuthor &&
     body.trim() &&
+    mediaReady &&
     (format === 'SHORT' || title.trim()) &&
     (format !== 'PAGE' || slug.trim()) &&
     (format !== 'STORY' || categoryTopicId) &&
-    hasRequiredMedia &&
+    (format !== 'STORY' || hasMedia) &&
     !busy,
   )
-
-  function setPostFormat(next: 'SHORT' | 'STORY') {
-    setFormat(next)
-    if (next === 'STORY') setAttachment('IMAGE')
-  }
-
-  function selectImage(file: File | null) {
-    setImageFile(file)
-    setImagePreviewUrl((previous) => {
-      if (previous) URL.revokeObjectURL(previous)
-      return file ? URL.createObjectURL(file) : null
-    })
-  }
 
   async function handlePublish() {
     if (!canPost) return
     const uploadedMediaIds: string[] = []
-    let uploadedThumbnailId: string | null = null
     try {
-      if (attachment === 'IMAGE' && imageFile) {
+      if (mediaSelection?.source === 'image' || mediaSelection?.source === 'video') {
         setPhase('uploading')
-        uploadedThumbnailId = (await uploadMedia.mutateAsync({
-          kind: 'IMAGE',
-          filename: imageFile.name,
-          blob: imageFile,
-          ...(await imageDimensions(imageFile)),
-        })).data?.id ?? null
-        if (uploadedThumbnailId) uploadedMediaIds.push(uploadedThumbnailId)
-      } else if (attachment === 'VIDEO' && videoSession.recordedBlob) {
+        const mediaId = (await uploadMedia.mutateAsync({
+          kind: mediaSelection.source === 'image' ? 'IMAGE' : 'VIDEO',
+          filename: mediaSelection.file.name,
+          blob: mediaSelection.file,
+          ...(mediaSelection.source === 'image' ? await imageDimensions(mediaSelection.file) : {}),
+        })).data?.id
+        if (mediaId) uploadedMediaIds.push(mediaId)
+      } else if (mediaSelection?.source === 'recording' && videoSession.recordedBlob) {
         setPhase('uploading')
         const videoId = (await uploadMedia.mutateAsync({
           kind: 'VIDEO',
@@ -140,36 +119,27 @@ export function PostComposerComposition() {
         })).data?.id ?? null
         if (videoId) uploadedMediaIds.push(videoId)
       }
-      if (format === 'STORY' && storyVideoFile) {
-        const videoId = (await uploadMedia.mutateAsync({
-          kind: 'VIDEO',
-          filename: storyVideoFile.name,
-          blob: storyVideoFile,
-        })).data?.id ?? null
-        if (videoId) uploadedMediaIds.push(videoId)
-      }
-      if (attachment !== 'NONE' && !uploadedMediaIds.length && !postToEdit?.mediaIds.length) {
+      if (mediaSelection && !uploadedMediaIds.length) {
         throw new Error('Media upload did not complete')
       }
 
       setPhase('publishing')
-      const nextMediaIds = postToEdit
-        ? [
-            ...postToEdit.mediaIds.filter((id) => !uploadedThumbnailId || id !== postToEdit.thumbnailMediaId),
-            ...uploadedMediaIds,
-          ]
-        : uploadedMediaIds
+      const nextMediaIds = uploadedMediaIds.length ? uploadedMediaIds : postToEdit?.mediaIds ?? []
+      const thumbnailMediaId =
+        format === 'STORY'
+          ? uploadedMediaIds[0] ?? postToEdit?.thumbnailMediaId ?? nextMediaIds[0]
+          : undefined
       const shared = {
         title: format === 'SHORT' ? undefined : title.trim(),
         slug: format === 'PAGE' ? slug.trim() : undefined,
         body: body.trim(),
         visibility: 'PUBLIC' as const,
         categoryTopicId: format === 'STORY' ? categoryTopicId : undefined,
-        tagTopicIds: format === 'PAGE' ? [] : tagTopicIds,
+        tagTopicIds: postToEdit?.tags.map((tag) => tag.id) ?? [],
         ...(uploadedMediaIds.length
           ? {
               mediaIds: nextMediaIds,
-              thumbnailMediaId: format === 'STORY' ? uploadedThumbnailId ?? postToEdit?.thumbnailMediaId ?? undefined : undefined,
+              thumbnailMediaId,
             }
           : {}),
       }
@@ -180,7 +150,7 @@ export function PostComposerComposition() {
             format,
             ...shared,
             mediaIds: nextMediaIds,
-            thumbnailMediaId: format === 'STORY' ? uploadedThumbnailId ?? undefined : undefined,
+            thumbnailMediaId,
           })
       const publishedId = result.data?.id ?? postToEdit?.id
       toast.success(postToEdit ? 'Changes published' : format === 'STORY' ? 'Story published' : format === 'PAGE' ? 'Page published' : 'Posted to the River')
@@ -201,9 +171,9 @@ export function PostComposerComposition() {
       <header className="page-header">
         <div className="space-y-1">
           <h1 className="h1">{postToEdit ? 'Edit content' : format === 'STORY' ? 'New story' : format === 'PAGE' ? 'New page' : 'New post'}</h1>
-          <p className="text-sm text-muted-foreground">
-            {format === 'PAGE' ? 'Published as a static page and excluded from the River.' : 'Published through the shared Post lifecycle.'}
-          </p>
+          {format === 'PAGE' ? (
+            <p className="text-sm text-muted-foreground">Published as a static page and excluded from the River.</p>
+          ) : null}
         </div>
         <div className="page-header-actions">
           <Button variant="outline" onClick={() => navigate(-1)} disabled={busy}>Cancel</Button>
@@ -212,12 +182,14 @@ export function PostComposerComposition() {
       </header>
 
       {format !== 'PAGE' && !postToEdit ? (
-        <SegmentedControl
-          aria-label="Post format"
-          value={format as 'SHORT' | 'STORY'}
-          options={[{ id: 'SHORT', label: 'Short post' }, { id: 'STORY', label: 'Story' }]}
-          onChange={setPostFormat}
-        />
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={format === 'STORY'}
+            onChange={(event) => setFormat(event.target.checked ? 'STORY' : 'SHORT')}
+          />
+          Make this a story
+        </label>
       ) : null}
 
       {format !== 'SHORT' ? (
@@ -249,41 +221,12 @@ export function PostComposerComposition() {
         </div>
       ) : null}
 
-      {format !== 'STORY' ? (
-        <SegmentedControl
-          aria-label="Attached media"
-          value={attachment}
-          options={[
-            { id: 'NONE', label: 'No media' },
-            { id: 'IMAGE', label: 'Image' },
-            { id: 'VIDEO', label: 'Video' },
-          ]}
-          onChange={setAttachment}
-        />
-      ) : null}
-
-      {attachment === 'IMAGE' ? (
-        <div className="space-y-3">
-          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={busy} onChange={(event) => selectImage(event.target.files?.[0] ?? null)} />
-          {imagePreviewUrl ? <img src={imagePreviewUrl} alt="Selected upload" className="max-h-72 w-full rounded-md object-cover" /> : null}
-          {format === 'STORY' ? <p className="micro">This image is the story thumbnail and first full-size attachment.</p> : null}
-        </div>
-      ) : null}
-
-      {format === 'STORY' ? (
-        <label className="block space-y-2 text-sm font-medium">
-          <span>Optional story video</span>
-          <input
-            type="file"
-            accept="video/webm,video/mp4,video/quicktime"
-            disabled={busy}
-            onChange={(event) => setStoryVideoFile(event.target.files?.[0] ?? null)}
-          />
-          <span className="micro block">The image remains the River thumbnail; the video plays on the full post page.</span>
-        </label>
-      ) : null}
-
-      {attachment === 'VIDEO' ? <VideoCapturePanel session={videoSession} enabled={canAuthor && !busy} /> : null}
+      <PostMediaPicker
+        selection={mediaSelection}
+        session={videoSession}
+        disabled={!canAuthor || busy}
+        onChange={setMediaSelection}
+      />
 
       <Textarea
         value={body}
@@ -295,24 +238,6 @@ export function PostComposerComposition() {
         disabled={busy}
       />
 
-      {format !== 'PAGE' && tags.length ? (
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Tags</legend>
-          <div className="flex flex-wrap gap-3">
-            {tags.map((tag) => (
-              <label key={tag.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={tagTopicIds.includes(tag.id)}
-                  onChange={(event) => setTagTopicIds((current) =>
-                    event.target.checked ? [...current, tag.id] : current.filter((id) => id !== tag.id))}
-                />
-                {tag.name}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      ) : null}
     </div>
   )
 }

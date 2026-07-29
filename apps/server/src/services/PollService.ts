@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto'
 import { db } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
 import { appendRiverDomainEvent } from './DomainEventService'
@@ -86,7 +87,7 @@ const POLL_INCLUDE = {
 // read path doesn't do — every caller here is already authenticated
 // (bearerAuth on all poll routes), so PUBLIC + AUTHENTICATED is exactly
 // "anyone signed in may read this."
-const READABLE_AUDIENCE = { in: ['PUBLIC', 'AUTHENTICATED'] as const }
+const READABLE_AUDIENCE = { in: ['PUBLIC', 'AUTHENTICATED'] as ('PUBLIC' | 'AUTHENTICATED')[] }
 
 function resultsAreVisible(poll: any) {
   return poll.resultVisibility === 'LIVE'
@@ -113,6 +114,72 @@ export function normalizedOptions(question: any) {
         imageUrl: option?.imageUrl ?? null,
       }))
     : []
+}
+
+function deriveVisibility(audience: string): 'PUBLIC' | 'AUTHENTICATED' | 'PARTY_MEMBERS' {
+  if (audience === 'AUTHENTICATED') return 'AUTHENTICATED'
+  if (audience === 'PARTY_MEMBERS') return 'PARTY_MEMBERS'
+  return 'PUBLIC'
+}
+
+function assertMaxSelections(config: { maxSelections?: unknown } | undefined, optionCount: number) {
+  const maxSelections = config?.maxSelections
+  if (!Number.isInteger(maxSelections) || (maxSelections as number) < 1 || (maxSelections as number) > optionCount) {
+    throw { statusCode: 400, message: `Maximum selections must be an integer from 1 through ${optionCount}` }
+  }
+}
+
+// Every choice answer needs text, an image, or both — a blank option with
+// neither is a builder authoring error, not a valid poll answer.
+function assertValidAnswerOption(option: { value?: string; label?: string; imageMediaId?: string }, index: number) {
+  const text = (option.label ?? option.value ?? '').trim()
+  if (!text && !option.imageMediaId) {
+    throw { statusCode: 400, message: `Answer ${index + 1} needs text, an image, or both` }
+  }
+}
+
+async function resolveOptionImages(options: Array<{ value?: string; label?: string; imageMediaId?: string }>) {
+  const mediaIds = [...new Set(options.map((o) => o.imageMediaId).filter((id): id is string => Boolean(id)))]
+  const media = mediaIds.length
+    ? await db.media.findMany({ where: { id: { in: mediaIds } }, select: { id: true, url: true } })
+    : []
+  const urlById = new Map(media.map((m) => [m.id, m.url]))
+  return options.map((option, index) => {
+    const value = option.value?.trim() || String(index)
+    const label = option.label?.trim() || value
+    if (option.imageMediaId && !urlById.has(option.imageMediaId)) {
+      throw { statusCode: 400, message: `Answer image ${option.imageMediaId} was not found` }
+    }
+    return { value, label, imageUrl: option.imageMediaId ? urlById.get(option.imageMediaId) ?? null : null }
+  })
+}
+
+// Builds the optionsJson for a self-authored (non-bank) question — the
+// simple poll builder's single-question path. Returns the option count too,
+// since MULTIPLE_CHOICE's maxSelections validation needs it and RATING has
+// no discrete options array to count.
+async function buildInlineQuestionOptions(newQuestion: {
+  wording: string
+  answerType: string
+  options?: Array<{ value?: string; label?: string; imageMediaId?: string }>
+  ratingMax?: number
+}): Promise<{ optionsJson: unknown; optionCount: number }> {
+  if (newQuestion.answerType === 'RATING') {
+    if (newQuestion.ratingMax !== 5 && newQuestion.ratingMax !== 10) {
+      throw { statusCode: 400, message: 'A rating poll must choose a 1–5 or 1–10 scale' }
+    }
+    return { optionsJson: { ratingMax: newQuestion.ratingMax }, optionCount: newQuestion.ratingMax }
+  }
+  if (newQuestion.answerType !== 'SINGLE_CHOICE' && newQuestion.answerType !== 'MULTIPLE_CHOICE') {
+    throw { statusCode: 400, message: 'The poll builder only supports SINGLE_CHOICE, MULTIPLE_CHOICE, or RATING' }
+  }
+  const options = newQuestion.options ?? []
+  if (options.length < 2 || options.length > 10) {
+    throw { statusCode: 400, message: 'A choice poll needs between 2 and 10 answers' }
+  }
+  options.forEach(assertValidAnswerOption)
+  const resolved = await resolveOptionImages(options)
+  return { optionsJson: resolved, optionCount: resolved.length }
 }
 
 function validateAnswer(question: any, value: unknown, config?: { maxSelections?: number } | null) {
@@ -380,6 +447,8 @@ export class PollService {
       ownerCampaignId?: string
       ownerPartyId?: string
       purpose?: string
+      description?: string
+      thumbnailMediaId?: string
       slug?: string
       audience?: string
       identityDisclosure?: string
@@ -388,7 +457,17 @@ export class PollService {
       resultVisibility?: string
       startAt?: string
       endAt?: string
-      questions: { questionVersionId: string; order: number; config?: object }[]
+      questions: {
+        questionVersionId?: string
+        order: number
+        config?: { maxSelections?: number }
+        newQuestion?: {
+          wording: string
+          answerType: string
+          options?: Array<{ value?: string; label?: string; imageMediaId?: string }>
+          ratingMax?: number
+        }
+      }[]
     },
   ) {
     const actor = await db.user.findUnique({ where: { id: userId }, select: { role: true, campaign: { select: { id: true } } } })
@@ -422,74 +501,116 @@ export class PollService {
       throw { statusCode: 400, message: 'endAt must be later than startAt' }
     }
     if (endAt && endAt <= new Date()) throw { statusCode: 400, message: 'endAt must be in the future' }
-    const questionIds = input.questions.map((q) => q.questionVersionId)
-    const found = await db.question.findMany({
-      where: { id: { in: questionIds } },
-      select: { id: true, status: true, answerType: true, optionsJson: true },
-    })
-    if (found.length !== new Set(questionIds).size) {
+
+    for (const item of input.questions) {
+      if (Boolean(item.questionVersionId) === Boolean(item.newQuestion)) {
+        throw { statusCode: 400, message: 'Each question needs exactly one of questionVersionId or newQuestion' }
+      }
+    }
+
+    const bankIds = input.questions.map((q) => q.questionVersionId).filter((id): id is string => Boolean(id))
+    const foundBank = bankIds.length
+      ? await db.question.findMany({
+          where: { id: { in: bankIds } },
+          select: { id: true, status: true, answerType: true, optionsJson: true },
+        })
+      : []
+    if (foundBank.length !== new Set(bankIds).size) {
       throw { statusCode: 400, message: 'One or more questionVersionId values do not exist' }
     }
-    for (const question of found) {
+    const bankById = new Map(foundBank.map((q) => [q.id, q]))
+    for (const question of foundBank) {
       if (question.answerType === 'SINGLE_CHOICE' && normalizedOptions(question).length < 2) {
         throw { statusCode: 400, message: 'Single-choice poll questions need at least two options' }
       }
     }
 
-    const poll = await db.poll.create({
-      data: {
-        ownerType: input.ownerType,
-        ownerCampaignId: input.ownerType === 'CAMPAIGN' ? input.ownerCampaignId : undefined,
-        ownerPartyId: input.ownerType === 'PARTY' ? input.ownerPartyId : undefined,
-        purpose: input.purpose,
-        slug: input.slug || undefined,
-        audience: (input.audience as any) ?? 'PUBLIC',
-        identityDisclosure: (input.identityDisclosure as any) ?? 'PRIVATE_TO_PLATFORM',
-        allowPartialCompletion: input.allowPartialCompletion ?? true,
-        allowRevision: input.allowRevision ?? false,
-        resultVisibility: (input.resultVisibility as any) ?? 'ON_CLOSE',
-        startAt: startAt ?? undefined,
-        endAt: endAt ?? undefined,
-        pollQuestions: {
-          create: input.questions.map((q) => ({
-            questionVersionId: q.questionVersionId,
-            order: q.order,
-            configJson: q.config ?? undefined,
-          })),
+    if (input.thumbnailMediaId) {
+      const thumbnail = await db.media.findUnique({ where: { id: input.thumbnailMediaId }, select: { id: true } })
+      if (!thumbnail) throw { statusCode: 400, message: 'Poll thumbnail media was not found' }
+    }
+
+    const poll = await db.$transaction(async (tx) => {
+      const questionRows = await Promise.all(input.questions.map(async (item) => {
+        if (item.questionVersionId) {
+          const bank = bankById.get(item.questionVersionId)!
+          if (bank.answerType === 'MULTIPLE_CHOICE') {
+            assertMaxSelections(item.config, normalizedOptions(bank).length)
+          }
+          return { questionVersionId: item.questionVersionId, order: item.order, configJson: item.config ?? undefined }
+        }
+        const newQuestion = item.newQuestion!
+        const { optionsJson, optionCount } = await buildInlineQuestionOptions(newQuestion)
+        if (newQuestion.answerType === 'MULTIPLE_CHOICE') {
+          assertMaxSelections(item.config, optionCount)
+        }
+        const created = await tx.question.create({
+          data: {
+            code: `poll-question-${randomUUID()}`,
+            version: 1,
+            wording: newQuestion.wording,
+            answerType: newQuestion.answerType as any,
+            optionsJson: optionsJson as any,
+            status: 'ACTIVE',
+            locale: 'en',
+          },
+        })
+        return { questionVersionId: created.id, order: item.order, configJson: item.config ?? undefined }
+      }))
+
+      return tx.poll.create({
+        data: {
+          ownerType: input.ownerType,
+          ownerCampaignId: input.ownerType === 'CAMPAIGN' ? input.ownerCampaignId : undefined,
+          ownerPartyId: input.ownerType === 'PARTY' ? input.ownerPartyId : undefined,
+          purpose: input.purpose,
+          description: input.description,
+          thumbnailMediaId: input.thumbnailMediaId || undefined,
+          slug: input.slug || undefined,
+          audience: (input.audience as any) ?? 'PUBLIC',
+          visibility: deriveVisibility(input.audience ?? 'PUBLIC'),
+          identityDisclosure: (input.identityDisclosure as any) ?? 'PRIVATE_TO_PLATFORM',
+          allowPartialCompletion: input.allowPartialCompletion ?? true,
+          allowRevision: input.allowRevision ?? false,
+          resultVisibility: (input.resultVisibility as any) ?? 'ON_CLOSE',
+          startAt: startAt ?? undefined,
+          endAt: endAt ?? undefined,
+          pollQuestions: { create: questionRows },
         },
-      },
-      include: POLL_INCLUDE,
+        include: POLL_INCLUDE,
+      })
     })
     return toPoll(poll)
   }
 
-  async get(pollId: string) {
-    const poll = await db.poll.findFirst({
-      where: {
-        id: pollId,
-        visibility: 'PUBLIC',
-        audience: 'PUBLIC',
-        moderationState: 'CLEAN',
-        status: { in: ['SCHEDULED', 'ACTIVE', 'CLOSED', 'ARCHIVED'] },
-      },
-      include: POLL_INCLUDE,
-    })
+  // A DRAFT (unpublished) or AUTHENTICATED/PARTY_MEMBERS-audience poll isn't
+  // publicly readable, but its owner (and staff) must still be able to
+  // fetch it — otherwise a just-created poll 404s for the one person who
+  // needs to see it in order to publish it.
+  private async assertReadable(poll: any, viewerId?: string) {
+    const publiclyReadable = ['PUBLIC', 'AUTHENTICATED'].includes(poll.visibility)
+      && ['PUBLIC', 'AUTHENTICATED'].includes(poll.audience)
+      && poll.moderationState === 'CLEAN'
+      && ['SCHEDULED', 'ACTIVE', 'CLOSED', 'ARCHIVED'].includes(poll.status)
+    if (publiclyReadable) return
+    if (!viewerId) throw { statusCode: 404, message: 'Poll not found' }
+    const actor = await db.user.findUnique({ where: { id: viewerId }, select: { role: true, campaign: { select: { id: true } } } })
+    const staff = actor?.role === 'ADMIN' || actor?.role === 'MODERATOR'
+    const isOwner = poll.ownerType === 'CAMPAIGN' && poll.ownerCampaignId === actor?.campaign?.id
+    if (!staff && !isOwner) throw { statusCode: 404, message: 'Poll not found' }
+  }
+
+  async get(pollId: string, viewerId?: string) {
+    const poll = await db.poll.findUnique({ where: { id: pollId }, include: POLL_INCLUDE })
     if (!poll) throw { statusCode: 404, message: 'Poll not found' }
+    await this.assertReadable(poll, viewerId)
     return toPoll(poll)
   }
 
-  async getBySlug(slug: string) {
-    const poll = await db.poll.findFirst({
-      where: {
-        slug,
-        visibility: 'PUBLIC',
-        audience: 'PUBLIC',
-        moderationState: 'CLEAN',
-        status: { in: ['SCHEDULED', 'ACTIVE', 'CLOSED', 'ARCHIVED'] },
-      },
-      include: POLL_INCLUDE,
-    })
+  async getBySlug(slug: string, viewerId?: string) {
+    const poll = await db.poll.findUnique({ where: { slug }, include: POLL_INCLUDE })
     if (!poll) throw { statusCode: 404, message: 'Poll not found' }
+    await this.assertReadable(poll, viewerId)
     return toPoll(poll)
   }
 
@@ -602,10 +723,12 @@ export class PollService {
   async getResults(pollId: string) {
     const poll = await db.poll.findUnique({
       where: { id: pollId },
-      include: { pollQuestions: { orderBy: { order: 'asc' } } },
+      include: { pollQuestions: { include: { questionVersion: true }, orderBy: { order: 'asc' } } },
     })
     if (!poll) throw { statusCode: 404, message: 'Poll not found' }
-    if (poll.visibility !== 'PUBLIC' || poll.audience !== 'PUBLIC' || poll.moderationState !== 'CLEAN') {
+    if (!['PUBLIC', 'AUTHENTICATED'].includes(poll.visibility)
+      || !['PUBLIC', 'AUTHENTICATED'].includes(poll.audience)
+      || poll.moderationState !== 'CLEAN') {
       throw { statusCode: 403, message: 'Results are not available for this audience' }
     }
     if (poll.status === 'DRAFT') throw { statusCode: 403, message: 'Results are not available before the poll is published' }
@@ -699,7 +822,7 @@ export class PollService {
       if (poll.endAt && poll.endAt <= new Date()) await closeExpiredPoll(pollId)
       throw { statusCode: 409, message: 'Poll is not currently accepting answers' }
     }
-    validateAnswer(question.questionVersion, input.valueJson)
+    validateAnswer(question.questionVersion, input.valueJson, question.configJson as any)
 
     return db.$transaction(async (tx) => {
       const current = await tx.pollAnswer.findFirst({
@@ -824,10 +947,10 @@ export class PollService {
         throw { statusCode: 409, message: 'Inline voting is only available for one-question polls' }
       }
       const pollQuestion = poll.pollQuestions[0]!
-      if (!['YES_NO', 'SINGLE_CHOICE', 'SCALE'].includes(pollQuestion.questionVersion.answerType)) {
+      if (!['YES_NO', 'SINGLE_CHOICE', 'SCALE', 'RATING', 'MULTIPLE_CHOICE'].includes(pollQuestion.questionVersion.answerType)) {
         throw { statusCode: 409, message: 'This poll answer type requires the full poll form' }
       }
-      validateAnswer(pollQuestion.questionVersion, input.valueJson)
+      validateAnswer(pollQuestion.questionVersion, input.valueJson, pollQuestion.configJson as any)
 
       const retriedAnswer = await tx.pollAnswer.findUnique({
         where: { requestId: input.requestId },

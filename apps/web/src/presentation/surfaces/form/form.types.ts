@@ -38,4 +38,6 @@ export type FormSurfaceProps<T extends FieldValues> = {
   formId?: string
   /** Hide Form's own submit — Flow Continue owns the action. */
   hideSubmit?: boolean
+  /** Fires on every keystroke — for a live preview that mirrors form state. */
+  onValuesChange?: (values: Partial<T>) => void
 }

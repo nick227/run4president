@@ -6,7 +6,8 @@ import { Input } from '@/presentation/ui/forms/Input'
 type AnswerControlProps = {
   answerType?: string
   wording?: string
-  options?: Array<{ value: string; label: string }>
+  options?: Array<{ value: string; label: string; imageUrl?: string | null }>
+  maxSelections?: number
   onSubmit: (valueJson: unknown) => Promise<void>
   onValueChange?: (valueJson: unknown) => void
   isSubmitting?: boolean
@@ -18,6 +19,7 @@ export function AnswerControl({
   answerType,
   wording,
   options,
+  maxSelections,
   onSubmit,
   onValueChange,
   isSubmitting,
@@ -27,11 +29,26 @@ export function AnswerControl({
   const [text, setText] = useState('')
   const [choice, setChoice] = useState<string | null>(null)
   const [scale, setScale] = useState<number | null>(null)
+  const [multiChoice, setMultiChoice] = useState<string[]>([])
 
-  // A SINGLE_CHOICE question with no options is a question-bank authoring
-  // error, not something the respondent should route around by typing a
-  // raw value — that would defeat the answer-type contract entirely.
-  const isMisconfiguredSingleChoice = answerType === 'SINGLE_CHOICE' && !options?.length
+  // A SINGLE_CHOICE/MULTIPLE_CHOICE question with no options is a
+  // question-bank authoring error, not something the respondent should
+  // route around by typing a raw value — that would defeat the
+  // answer-type contract entirely.
+  const isMisconfiguredChoice = (answerType === 'SINGLE_CHOICE' || answerType === 'MULTIPLE_CHOICE') && !options?.length
+  const ratingMax = answerType === 'RATING' ? (options?.length || 5) : 5
+
+  function toggleMultiChoice(value: string) {
+    setMultiChoice((prev) => {
+      const next = prev.includes(value)
+        ? prev.filter((v) => v !== value)
+        : maxSelections && prev.length >= maxSelections
+          ? prev
+          : [...prev, value]
+      onValueChange?.({ choice: next })
+      return next
+    })
+  }
 
   async function handleSubmit() {
     if (answerType === 'YES_NO') {
@@ -44,7 +61,12 @@ export function AnswerControl({
       await onSubmit({ choice })
       return
     }
-    if (answerType === 'SCALE') {
+    if (answerType === 'MULTIPLE_CHOICE') {
+      if (multiChoice.length === 0) return
+      await onSubmit({ choice: multiChoice })
+      return
+    }
+    if (answerType === 'SCALE' || answerType === 'RATING') {
       if (scale == null) return
       await onSubmit({ value: scale })
       return
@@ -52,13 +74,15 @@ export function AnswerControl({
     await onSubmit({ text })
   }
 
-  const canSubmit = isMisconfiguredSingleChoice
+  const canSubmit = isMisconfiguredChoice
     ? false
     : answerType === 'YES_NO' || answerType === 'SINGLE_CHOICE'
       ? Boolean(choice)
-      : answerType === 'SCALE'
-        ? scale != null
-        : Boolean(text.trim())
+      : answerType === 'MULTIPLE_CHOICE'
+        ? multiChoice.length > 0
+        : answerType === 'SCALE' || answerType === 'RATING'
+          ? scale != null
+          : Boolean(text.trim())
 
   return (
     <div className="space-y-3">
@@ -83,7 +107,7 @@ export function AnswerControl({
           ))}
         </div>
       ) : answerType === 'SINGLE_CHOICE' ? (
-        isMisconfiguredSingleChoice ? (
+        isMisconfiguredChoice ? (
           <p className="text-sm text-destructive" role="alert">
             This question is missing its answer options and can&rsquo;t be answered right now.
           </p>
@@ -96,20 +120,58 @@ export function AnswerControl({
                 size="lg"
                 variant={choice === opt.value ? 'default' : 'outline'}
                 aria-pressed={choice === opt.value}
-                className="justify-start primary-action"
+                className="h-auto justify-start gap-3 primary-action"
                 onClick={() => {
                   setChoice(opt.value)
                   onValueChange?.({ choice: opt.value })
                 }}
               >
+                {opt.imageUrl ? (
+                  <img src={opt.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded object-cover" />
+                ) : null}
                 {opt.label}
               </Button>
             ))}
           </div>
         )
-      ) : answerType === 'SCALE' ? (
-        <div className="grid grid-cols-5 gap-2" role="group" aria-label="Rate from 1 to 5">
-          {Array.from({ length: 5 }, (_, i) => i + 1).map((n) => (
+      ) : answerType === 'MULTIPLE_CHOICE' ? (
+        isMisconfiguredChoice ? (
+          <p className="text-sm text-destructive" role="alert">
+            This question is missing its answer options and can&rsquo;t be answered right now.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex flex-col gap-3" role="group" aria-label="Choose one or more">
+              {(options ?? []).map((opt) => {
+                const selected = multiChoice.includes(opt.value)
+                const disabled = !selected && Boolean(maxSelections) && multiChoice.length >= (maxSelections ?? Infinity)
+                return (
+                  <Button
+                    key={opt.value}
+                    type="button"
+                    size="lg"
+                    variant={selected ? 'default' : 'outline'}
+                    aria-pressed={selected}
+                    disabled={disabled}
+                    className="h-auto justify-start gap-3 primary-action"
+                    onClick={() => toggleMultiChoice(opt.value)}
+                  >
+                    {opt.imageUrl ? (
+                      <img src={opt.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded object-cover" />
+                    ) : null}
+                    {opt.label}
+                  </Button>
+                )
+              })}
+            </div>
+            {maxSelections ? (
+              <p className="micro">{multiChoice.length} / {maxSelections} selected</p>
+            ) : null}
+          </div>
+        )
+      ) : answerType === 'SCALE' || answerType === 'RATING' ? (
+        <div className="grid grid-cols-5 gap-2" role="group" aria-label={`Rate from 1 to ${ratingMax}`}>
+          {Array.from({ length: ratingMax }, (_, i) => i + 1).map((n) => (
             <Button
               key={n}
               type="button"

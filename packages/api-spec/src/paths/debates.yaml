@@ -215,6 +215,30 @@ complete:
                 data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
       '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
 
+cancel:
+  post:
+    operationId: cancelDebate
+    summary: Cancel debate.
+    tags: [debates]
+    description: Initiator-only — cancels a SCHEDULED or LIVE debate. Invitees are notified.
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Canceled
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
 transcript:
   get:
     operationId: getDebateTranscript

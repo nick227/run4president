@@ -47,6 +47,22 @@ describe('createCampaign', () => {
   })
 })
 
+describe('getCampaignByHandle', () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('GET /profiles/{handle}', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/profiles/test-value',
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('getCampaignByHandle', 200, res.json())
+  })
+})
+
 describe('getCampaign', () => {
   // Skipped: needs real domain fixtures this generator can't infer (a
   // campaign, a poll, party membership, etc). Seed them, remove .skip,

@@ -67,6 +67,7 @@ export function PollParticipationComposition() {
         answerType={q.answerType}
         wording={q.wording}
         options={q.options ?? undefined}
+        maxSelections={q.config?.maxSelections}
         isSubmitting={submitAnswer.isPending}
         onSubmit={async (valueJson) => {
           if (!responseId) return

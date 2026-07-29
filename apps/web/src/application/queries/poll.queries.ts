@@ -1,5 +1,5 @@
-import { useMyPollResponse, usePoll, usePollBySlug, usePolls, useQuestions } from '@project/sdk'
-import type { Poll, PollQuestion, PollSummary, QuestionBankItem } from '@/domain/entities/poll/poll.model'
+import { useMyPollResponse, usePoll, usePollBySlug, usePolls } from '@project/sdk'
+import type { Poll, PollQuestion, PollSummary } from '@/domain/entities/poll/poll.model'
 
 export function usePollQuery(pollId: string) {
   return usePoll(pollId)
@@ -19,32 +19,6 @@ export function usePollDirectoryQuery(params?: {
 
 export function useMyPollResponseQuery(pollId: string) {
   return useMyPollResponse(pollId)
-}
-
-export function useQuestionBankQuery(params?: { q?: string }) {
-  return useQuestions({ status: 'ACTIVE', locale: 'en', ...params })
-}
-
-export function mapQuestionBankItem(data: {
-  id: string
-  code: string
-  version: number
-  wording: string
-  answerType: string
-  options?: Array<{ value?: string; label?: string }> | null
-  topicId?: string | null
-  status: string
-}): QuestionBankItem {
-  return {
-    id: data.id,
-    code: data.code,
-    version: data.version,
-    wording: data.wording,
-    answerType: data.answerType,
-    options: data.options?.map((o) => ({ value: o.value ?? '', label: o.label ?? o.value ?? '' })) ?? null,
-    topicId: data.topicId,
-    status: data.status,
-  }
 }
 
 export function mapPollSummary(data: {
@@ -72,6 +46,8 @@ export function mapPollSummary(data: {
 export function mapPoll(data: {
   id: string
   purpose?: string | null
+  description?: string | null
+  thumbnailMediaUrl?: string | null
   status: Poll['status']
   ownerType: Poll['ownerType']
   ownerCampaignId?: string | null
@@ -83,10 +59,11 @@ export function mapPoll(data: {
     pollId: string
     questionVersionId: string
     order: number
+    config?: { maxSelections?: number } | null
     question?: {
       wording?: string
       answerType?: string
-      options?: Array<{ value?: string; label?: string }> | null
+      options?: Array<{ value?: string; label?: string; imageUrl?: string | null }> | null
     } | null
   }>
 }): Poll {
@@ -95,16 +72,20 @@ export function mapPoll(data: {
     pollId: q.pollId,
     questionVersionId: q.questionVersionId,
     order: q.order,
+    config: q.config ?? null,
     wording: q.question?.wording,
     answerType: q.question?.answerType,
     options: q.question?.options?.map((o) => ({
       value: o.value ?? '',
       label: o.label ?? o.value ?? '',
+      imageUrl: o.imageUrl ?? null,
     })) ?? null,
   }))
   return {
     id: data.id,
     purpose: data.purpose,
+    description: data.description ?? null,
+    thumbnailMediaUrl: data.thumbnailMediaUrl ?? null,
     status: data.status,
     ownerType: data.ownerType,
     ownerCampaignId: data.ownerCampaignId ?? null,

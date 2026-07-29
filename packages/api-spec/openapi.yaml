@@ -2494,6 +2494,35 @@ paths:
                     $ref: '#/components/schemas/Debate'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /debates/{debateId}/cancel:
+    post:
+      operationId: cancelDebate
+      summary: Cancel debate.
+      tags:
+        - debates
+      description: Initiator-only — cancels a SCHEDULED or LIVE debate. Invitees are notified.
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Canceled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Debate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /debates/{debateId}/transcript:
     get:
       operationId: getDebateTranscript
@@ -5698,7 +5727,7 @@ components:
         debateId:
           type: string
           nullable: true
-          description: Set once the challenge converts to a Debate (status CONVERTED).
+          description: Set when the challenge creates/links a Debate (immediate on send).
         invitees:
           type: array
           items:
@@ -5716,10 +5745,24 @@ components:
       type: object
       required:
         - inviteeCampaignIds
+        - title
+        - durationMinutes
       properties:
         requestId:
           type: string
           description: Idempotency key — a challenge has no natural dedup key, unlike a vote or ballot.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        durationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 240
+          description: Planned debate length in minutes.
         topicId:
           type: string
         format:
@@ -5731,6 +5774,7 @@ components:
         proposedAt:
           type: string
           format: date-time
+          description: Omit or set to now for an instant LIVE debate; future timestamp schedules it.
         expiresAt:
           type: string
           format: date-time
@@ -5758,6 +5802,8 @@ components:
       type: object
       required:
         - id
+        - title
+        - durationMinutes
         - format
         - minParticipants
         - maxParticipants
@@ -5772,9 +5818,20 @@ components:
         challengeId:
           type: string
           nullable: true
+        initiatorCampaignId:
+          type: string
+          nullable: true
+          description: Campaign that created the debate (challenge initiator).
         topicId:
           type: string
           nullable: true
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        durationMinutes:
+          type: integer
         format:
           type: string
           enum:

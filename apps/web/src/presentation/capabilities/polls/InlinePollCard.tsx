@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { AnswerControl } from '@/presentation/capabilities/answer-control/AnswerControl'
 import type { RiverItem } from '@/domain/entities/river-item/river-item.model'
 
-type PollOption = { value: string | number; label: string }
+type PollOption = { value: string | number; label: string; imageUrl?: string | null }
 type PollAggregate = { pollQuestionId: string; tally: Record<string, number> }
 
 function payloadOptions(value: unknown): PollOption[] {
@@ -23,7 +23,7 @@ function payloadAggregate(value: unknown, questionId: string): PollAggregate | n
 }
 
 function answerFor(answerType: string, value: string | number) {
-  return answerType === 'SCALE' ? { value: Number(value) } : { choice: String(value) }
+  return answerType === 'SCALE' || answerType === 'RATING' ? { value: Number(value) } : { choice: String(value) }
 }
 
 export function InlinePollCard({ item }: { item: RiverItem }) {
@@ -43,6 +43,8 @@ export function InlinePollCard({ item }: { item: RiverItem }) {
   const cachedVote = payload.viewerVote && typeof payload.viewerVote === 'object' ? payload.viewerVote : null
   const completed = response.data?.data?.status === 'COMPLETED' || Boolean(cachedVote)
   const acceptingVotes = status === 'ACTIVE'
+  const config = payload.config && typeof payload.config === 'object' ? payload.config as Record<string, unknown> : null
+  const maxSelections = typeof config?.maxSelections === 'number' ? config.maxSelections : undefined
 
   if (!questionId || payload.inlineEligible !== true) return null
 
@@ -78,7 +80,8 @@ export function InlinePollCard({ item }: { item: RiverItem }) {
           <AnswerControl
             answerType={answerType}
             wording={wording}
-            options={options.map((option) => ({ value: String(option.value), label: option.label }))}
+            options={options.map((option) => ({ value: String(option.value), label: option.label, imageUrl: option.imageUrl }))}
+            maxSelections={maxSelections}
             isSubmitting={vote.isPending || payload.viewerVotePending === true}
             submitLabel="Vote"
             onSubmit={async (valueJson) => {

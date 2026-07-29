@@ -6,9 +6,18 @@ export function buildDebateRecordConfig(debate: Debate): RecordConfig {
   const isLive = debate.status === 'LIVE' || debate.status === 'INTERRUPTED'
   return {
     variant: debate.status === 'ARCHIVED' ? 'archived' : debate.status === 'SCHEDULED' ? 'scheduled' : 'public',
-    title: `${debate.format.replaceAll('_', ' ')} debate`,
-    subtitle: debate.status,
+    title: debate.title || `${debate.format.replaceAll('_', ' ')} debate`,
+    subtitle: `${debate.status}${debate.durationMinutes ? ` · ${debate.durationMinutes} min` : ''}`,
     sections: [
+      ...(debate.description
+        ? [
+            {
+              id: 'description',
+              title: 'About',
+              content: <p className="text-sm text-muted-foreground whitespace-pre-wrap">{debate.description}</p>,
+            },
+          ]
+        : []),
       {
         id: 'schedule',
         title: 'Schedule',
@@ -17,7 +26,8 @@ export function buildDebateRecordConfig(debate: Debate): RecordConfig {
             {debate.startAt
               ? new Date(debate.startAt).toLocaleString()
               : 'Start time not set.'}
-            {isLive ? ' · Live session infrastructure lands with realtime.' : ''}
+            {debate.lockAt ? ` · Ends ~ ${new Date(debate.lockAt).toLocaleString()}` : ''}
+            {isLive ? ' · Live now' : ''}
           </p>
         ),
       },

@@ -162,8 +162,8 @@ async function validateContent(
     }
     if (input.thumbnailMediaId) {
       const thumbnail = media.find((item: any) => item.id === input.thumbnailMediaId)
-      if (!thumbnail || thumbnail.kind !== 'IMAGE') {
-        throw { statusCode: 400, message: 'The thumbnail must be an attached, ready image' }
+      if (!thumbnail || !['IMAGE', 'VIDEO'].includes(thumbnail.kind)) {
+        throw { statusCode: 400, message: 'The thumbnail must be an attached, ready image or video' }
       }
     }
   } else if (input.thumbnailMediaId) {
@@ -207,7 +207,7 @@ async function validateContent(
     if (!category || category.parent?.slug !== BLOG_CATEGORY_GROUP_SLUG) {
       throw { statusCode: 400, message: 'Stories require exactly one protected blog category' }
     }
-    if (!input.thumbnailMediaId) throw { statusCode: 400, message: 'Stories require an image thumbnail' }
+    if (!input.thumbnailMediaId) throw { statusCode: 400, message: 'Stories require one image or video' }
     if (category.slug === ADMIN_ONLY_CATEGORY_SLUG && actor.role !== 'ADMIN') {
       throw { statusCode: 403, message: 'Only administrators may publish announcements' }
     }

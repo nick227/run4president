@@ -81,6 +81,25 @@ export function useStartDebate(debateId: string) {
   })
 }
 
+export function useCancelDebate(debateId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await getApiClient().POST('/debates/{debateId}/cancel', {
+        params: { path: { debateId } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['debate', debateId] })
+      queryClient.invalidateQueries({ queryKey: ['debates'] })
+      queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      queryClient.invalidateQueries({ queryKey: ['river'] })
+    },
+  })
+}
+
 export function usePauseDebate(debateId: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -122,18 +141,25 @@ export function useCreateDebateChallenge() {
   return useMutation({
     mutationFn: async (body: {
       inviteeCampaignIds: string[]
-      format: 'ONE_ON_ONE' | 'GROUP'
+      title: string
+      description?: string
+      durationMinutes: number
+      format?: 'ONE_ON_ONE' | 'GROUP'
       topicId?: string
       proposedAt?: string
+      requestId?: string
     }) => {
       const { data, error, response } = await getApiClient().POST('/debate-challenges', {
-        body,
+        body: { format: 'ONE_ON_ONE', ...body },
       })
       if (error) throwApiError(response.status, error)
       return data!
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['debate-challenges'] })
+      queryClient.invalidateQueries({ queryKey: ['debates'] })
+      queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      queryClient.invalidateQueries({ queryKey: ['river'] })
     },
   })
 }
@@ -153,6 +179,8 @@ export function useRespondToDebateChallenge(challengeId: string) {
       queryClient.invalidateQueries({ queryKey: ['debate-challenges', challengeId] })
       queryClient.invalidateQueries({ queryKey: ['debate-challenges'] })
       queryClient.invalidateQueries({ queryKey: ['debates'] })
+      queryClient.invalidateQueries({ queryKey: ['debate'] })
+      queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['river'] })
     },
   })

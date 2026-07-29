@@ -13,12 +13,12 @@ export async function createPoll(request: any, reply: any) {
 }
 
 export async function getPoll(request: any, reply: any) {
-  const poll = await pollService.get(request.params.pollId)
+  const poll = await pollService.get(request.params.pollId, request.user?.id)
   return reply.send({ data: poll })
 }
 
 export async function getPollBySlug(request: any, reply: any) {
-  const poll = await pollService.getBySlug(request.params.slug)
+  const poll = await pollService.getBySlug(request.params.slug, request.user?.id)
   return reply.send({ data: poll })
 }
 

@@ -27,6 +27,8 @@ async function scheduleDebate(
     url: '/debate-challenges',
     headers: asAuth(userIds.initiator),
     payload: {
+      title: `River debate ${suffix}`,
+      durationMinutes: 45,
       inviteeCampaignIds: [invitee.id],
       topicId: topic.id,
       proposedAt: proposedAt.toISOString(),
@@ -41,7 +43,7 @@ async function scheduleDebate(
   })
   expect(accepted.statusCode, accepted.body).toBe(200)
   const debate = await db.debate.findUniqueOrThrow({
-    where: { challengeId: challenge.json().data.id },
+    where: { id: challenge.json().data.debateId },
   })
   return { debate, initiator, invitee, topic }
 }

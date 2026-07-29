@@ -372,6 +372,7 @@ paths:
   /debates/{debateId}/start: { $ref: './paths/debates.yaml#/start' }
   /debates/{debateId}/pause: { $ref: './paths/debates.yaml#/pause' }
   /debates/{debateId}/complete: { $ref: './paths/debates.yaml#/complete' }
+  /debates/{debateId}/cancel: { $ref: './paths/debates.yaml#/cancel' }
   /debates/{debateId}/transcript: { $ref: './paths/debates.yaml#/transcript' }
   /debates/{debateId}/messages: { $ref: './paths/debates.yaml#/messages' }
   /debates/{debateId}/events: { $ref: './paths/debates.yaml#/events' }

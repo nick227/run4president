@@ -1259,6 +1259,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/debates/{debateId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel debate.
+         * @description Initiator-only — cancels a SCHEDULED or LIVE debate. Invitees are notified.
+         */
+        post: operations["cancelDebate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/debates/{debateId}/transcript": {
         parameters: {
             query?: never;
@@ -2569,7 +2589,7 @@ export interface components {
             /** @enum {string} */
             status: "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED" | "COUNTERED" | "EXPIRED" | "WITHDRAWN" | "CONVERTED";
             version: number;
-            /** @description Set once the challenge converts to a Debate (status CONVERTED). */
+            /** @description Set when the challenge creates/links a Debate (immediate on send). */
             debateId?: string | null;
             invitees?: {
                 campaignId?: string;
@@ -2580,13 +2600,20 @@ export interface components {
         CreateDebateChallengeInput: {
             /** @description Idempotency key — a challenge has no natural dedup key, unlike a vote or ballot. */
             requestId?: string;
+            title: string;
+            description?: string;
+            /** @description Planned debate length in minutes. */
+            durationMinutes: number;
             topicId?: string;
             /**
              * @default ONE_ON_ONE
              * @enum {string}
              */
             format: "ONE_ON_ONE" | "GROUP";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Omit or set to now for an instant LIVE debate; future timestamp schedules it.
+             */
             proposedAt?: string;
             /** Format: date-time */
             expiresAt?: string;
@@ -2604,7 +2631,12 @@ export interface components {
         Debate: {
             id: string;
             challengeId?: string | null;
+            /** @description Campaign that created the debate (challenge initiator). */
+            initiatorCampaignId?: string | null;
             topicId?: string | null;
+            title: string;
+            description?: string | null;
+            durationMinutes: number;
             /** @enum {string} */
             format: "ONE_ON_ONE" | "GROUP";
             minParticipants: number;
@@ -5141,6 +5173,33 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    cancelDebate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canceled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Debate"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
     getDebateTranscript: {

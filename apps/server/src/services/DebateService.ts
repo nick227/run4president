@@ -43,6 +43,7 @@ export function bufferReaction(debateId: string, kind: string) {
 
 export const DEBATE_INCLUDE = {
   topic: { select: { id: true, name: true, slug: true } },
+  challenge: { select: { initiatorCampaignId: true } },
   participants: {
     include: {
       campaign: { select: { id: true, publicName: true, ownerId: true } },
@@ -69,7 +70,7 @@ export async function appendDebateRiverEvent(tx: any, debate: any, eventType: st
       status: participant.status,
     }))
   const names = participants.map((participant: any) => participant.publicName).join(' vs ')
-  const subject = names || (debate.format === 'ONE_ON_ONE' ? 'One-on-one debate' : 'Group debate')
+  const subject = debate.title || names || (debate.format === 'ONE_ON_ONE' ? 'One-on-one debate' : 'Group debate')
   const title = lifecycleState === 'UPCOMING'
     ? `${subject} — scheduled`
     : lifecycleState === 'ACTIVE'
@@ -193,7 +194,11 @@ function toDebate(d: any) {
   return {
     id: d.id,
     challengeId: d.challengeId,
+    initiatorCampaignId: d.challenge?.initiatorCampaignId ?? null,
     topicId: d.topicId,
+    title: d.title,
+    description: d.description,
+    durationMinutes: d.durationMinutes,
     format: d.format,
     minParticipants: d.minParticipants,
     maxParticipants: d.maxParticipants,
@@ -272,6 +277,9 @@ export class DebateService {
     actorUserId: string,
     input: {
       requestId?: string
+      title: string
+      description?: string
+      durationMinutes: number
       topicId?: string
       format?: 'ONE_ON_ONE' | 'GROUP'
       proposedAt?: string
@@ -285,6 +293,13 @@ export class DebateService {
         include: CHALLENGE_INCLUDE,
       })
       if (existing) return toChallenge(existing)
+    }
+
+    const title = input.title?.trim()
+    if (!title) throw { statusCode: 400, message: 'title is required' }
+    const durationMinutes = input.durationMinutes
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 240) {
+      throw { statusCode: 400, message: 'durationMinutes must be an integer between 5 and 240' }
     }
 
     const inviteeIds = [...new Set(input.inviteeCampaignIds)].filter((id) => id !== initiatorCampaignId)
@@ -302,37 +317,114 @@ export class DebateService {
 
     const initiator = await db.campaign.findUniqueOrThrow({
       where: { id: initiatorCampaignId },
-      select: { publicName: true },
+      select: { publicName: true, ownerId: true },
     })
 
-    const challenge = await db.debateChallenge.create({
-      data: {
-        initiatorCampaignId,
-        topicId: input.topicId,
-        format: input.format ?? 'ONE_ON_ONE',
-        requestId: input.requestId,
-        proposedAt: input.proposedAt ? new Date(input.proposedAt) : null,
-        expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
-        status: 'SENT',
-        invitees: { createMany: { data: inviteeIds.map((campaignId) => ({ campaignId })) } },
-      },
-      include: CHALLENGE_INCLUDE,
+    const now = new Date()
+    const proposedAt = input.proposedAt ? new Date(input.proposedAt) : now
+    // Instant when proposedAt is omitted or not in the future; otherwise SCHEDULED.
+    const isInstant = proposedAt.getTime() <= now.getTime()
+    const startAt = isInstant ? now : proposedAt
+    const lockAt = new Date(startAt.getTime() + durationMinutes * 60_000)
+    const debateStatus = isInstant ? 'LIVE' : 'SCHEDULED'
+
+    const challenge = await db.$transaction(async (tx) => {
+      const created = await tx.debateChallenge.create({
+        data: {
+          initiatorCampaignId,
+          topicId: input.topicId,
+          format: input.format ?? 'ONE_ON_ONE',
+          requestId: input.requestId,
+          proposedAt,
+          expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+          // Debate is created in the same transaction — challenge is already converted.
+          status: 'CONVERTED',
+          invitees: { createMany: { data: inviteeIds.map((campaignId) => ({ campaignId })) } },
+        },
+      })
+
+      const channel = await tx.messageChannel.create({ data: { type: 'DEBATE' } })
+      const debate = await tx.debate.create({
+        data: {
+          challengeId: created.id,
+          topicId: input.topicId,
+          channelId: channel.id,
+          title,
+          description: input.description?.trim() || null,
+          durationMinutes,
+          format: input.format ?? 'ONE_ON_ONE',
+          minParticipants: inviteeIds.length + 1,
+          maxParticipants: inviteeIds.length + 1,
+          startAt,
+          startedAt: isInstant ? now : null,
+          lockAt,
+          status: debateStatus,
+          participants: {
+            createMany: {
+              data: [
+                { campaignId: initiatorCampaignId, status: 'CONFIRMED' as const, joinedAt: now },
+                ...inviteeIds.map((campaignId) => ({
+                  campaignId,
+                  status: 'INVITED' as const,
+                })),
+              ],
+            },
+          },
+        },
+      })
+
+      const fullDebate = await tx.debate.findUniqueOrThrow({
+        where: { id: debate.id },
+        include: DEBATE_INCLUDE,
+      })
+      await appendDebateRiverEvent(
+        tx,
+        fullDebate,
+        isInstant ? 'DebateStarted' : 'DebateScheduled',
+      )
+
+      return tx.debateChallenge.findUniqueOrThrow({
+        where: { id: created.id },
+        include: CHALLENGE_INCLUDE,
+      })
+    })
+
+    const debateId = challenge.debate!.id
+    const lengthLabel = `${durationMinutes} min`
+    const whenLabel = isInstant ? 'starting now' : `scheduled for ${startAt.toLocaleString()}`
+
+    // Creator gets a durable inbox row with the debate link immediately.
+    await notifications.notify({
+      userId: initiator.ownerId,
+      type: 'DEBATE_CHALLENGE',
+      dedupeKey: `debate_created:${debateId}`,
+      title: isInstant ? `Your debate is live: ${title}` : `Your debate is scheduled: ${title}`,
+      body: `${lengthLabel} · ${whenLabel}`,
+      href: `/debates/${debateId}`,
+      actorId: actorUserId,
+      actorDisplayName: initiator.publicName,
+      subjectType: 'Debate',
+      subjectId: debateId,
     })
 
     await notifications.notifyMany(
       found.map((c) => ({
         userId: c.ownerId,
         type: 'DEBATE_CHALLENGE' as const,
-        dedupeKey: `debate_challenge:${challenge.id}`,
-        title: `Debate challenge from ${initiator.publicName}`,
-        body: 'You have been invited to a debate. Accept or decline.',
-        href: `/challenges/${challenge.id}`,
+        dedupeKey: `debate_invite:${debateId}`,
+        title: `${initiator.publicName} invited you: ${title}`,
+        body: `${lengthLabel} · ${whenLabel}. Accept to join.`,
+        href: `/debates/${debateId}`,
         actorId: actorUserId,
         actorDisplayName: initiator.publicName,
-        subjectType: 'DebateChallenge',
-        subjectId: challenge.id,
+        subjectType: 'Debate',
+        subjectId: debateId,
       })),
     )
+
+    if (isInstant) {
+      debateEvents.emit(`status:${debateId}`, { status: 'LIVE' })
+    }
 
     return toChallenge(challenge)
   }
@@ -352,33 +444,23 @@ export class DebateService {
     const challenge = await db.debateChallenge.findUnique({ where: { id: challengeId }, include: CHALLENGE_INCLUDE })
     if (!challenge) throw { statusCode: 404, message: 'Debate challenge not found' }
 
-    // SENT and COUNTERED are both open for further responses (COUNTER used
-    // to leave status COUNTERED which blocked ACCEPT/DECLINE — dead end).
-    const isOpen = challenge.status === 'SENT' || challenge.status === 'COUNTERED'
-    if (!isOpen) throw { statusCode: 409, message: 'This challenge is no longer open' }
+    const debateId = challenge.debate?.id
+    if (!debateId) throw { statusCode: 409, message: 'This challenge has no linked debate' }
+
+    const debate = await db.debate.findUniqueOrThrow({ where: { id: debateId } })
+    if (debate.status === 'CANCELED' || debate.status === 'COMPLETED' || debate.status === 'ARCHIVED') {
+      throw { statusCode: 409, message: 'This debate is no longer open for responses' }
+    }
 
     const isInitiator = challenge.initiatorCampaignId === respondingCampaignId
     const invitee = challenge.invitees.find((i) => i.campaignId === respondingCampaignId)
     if (!isInitiator && !invitee) throw { statusCode: 403, message: 'Not a party to this challenge' }
 
     if (input.action === 'COUNTER') {
-      if (!isInitiator && !invitee) throw { statusCode: 403, message: 'Not a party to this challenge' }
       if (!input.counterProposedAt) throw { statusCode: 400, message: 'counterProposedAt is required when action is COUNTER' }
-      // Countering reopens negotiation under revised terms — every invitee
-      // (including ones who already responded) needs to weigh in again.
-      // Status stays COUNTERED but respond still accepts it as open (above).
-      const updated = await db.$transaction(async (tx) => {
-        await tx.debateChallengeInvitee.updateMany({ where: { challengeId }, data: { status: 'INVITED' } })
-        return tx.debateChallenge.update({
-          where: { id: challengeId },
-          data: { status: 'COUNTERED', proposedAt: new Date(input.counterProposedAt!), version: { increment: 1 } },
-          include: CHALLENGE_INCLUDE,
-        })
-      })
-      return toChallenge(updated)
+      throw { statusCode: 409, message: 'Countering is not supported after a debate has been created' }
     }
 
-    // ACCEPT / DECLINE — invitee ownership is authoritative; UI hiding is not.
     if (!invitee) throw { statusCode: 403, message: 'Only an invitee may accept or decline' }
     if (invitee.status !== 'INVITED') throw { statusCode: 409, message: 'You have already responded to this challenge' }
 
@@ -386,15 +468,28 @@ export class DebateService {
       where: { id: respondingCampaignId },
       select: { publicName: true },
     })
+    const initiator = await db.campaign.findUniqueOrThrow({
+      where: { id: challenge.initiatorCampaignId },
+      select: { ownerId: true },
+    })
 
     if (input.action === 'DECLINE') {
       const updated = await db.$transaction(async (tx) => {
         await tx.debateChallengeInvitee.update({ where: { id: invitee.id }, data: { status: 'DECLINED' } })
+        await tx.debateParticipant.updateMany({
+          where: { debateId, campaignId: respondingCampaignId },
+          data: { status: 'DECLINED' },
+        })
         const remaining = await tx.debateChallengeInvitee.findMany({ where: { challengeId } })
-        // ONE_ON_ONE has exactly one invitee, so their decline always ends
-        // it; GROUP only ends once every invitee has declined — a single
-        // decline shouldn't kill a challenge others might still accept.
         const allDeclined = remaining.every((i) => i.status === 'DECLINED')
+        if (allDeclined) {
+          await tx.debate.updateMany({
+            where: { id: debateId, status: { in: ['SCHEDULED', 'LIVE', 'INTERRUPTED'] } },
+            data: { status: 'CANCELED', endedAt: new Date(), version: { increment: 1 } },
+          })
+          const canceled = await tx.debate.findUniqueOrThrow({ where: { id: debateId }, include: DEBATE_INCLUDE })
+          await appendDebateRiverEvent(tx, canceled, 'DebateCanceled')
+        }
         return tx.debateChallenge.update({
           where: { id: challengeId },
           data: allDeclined ? { status: 'DECLINED', version: { increment: 1 } } : { version: { increment: 1 } },
@@ -402,104 +497,53 @@ export class DebateService {
         })
       })
 
-      const initiator = await db.campaign.findUniqueOrThrow({
-        where: { id: challenge.initiatorCampaignId },
-        select: { ownerId: true },
-      })
       await notifications.notify({
         userId: initiator.ownerId,
         type: 'DEBATE_CHALLENGE',
-        dedupeKey: `debate_challenge_declined:${challenge.id}:${respondingCampaignId}`,
-        title: `${responderCampaign.publicName} declined your debate challenge`,
-        body: 'Your debate invitation was declined.',
-        href: `/challenges/${challenge.id}`,
+        dedupeKey: `debate_declined:${debateId}:${respondingCampaignId}`,
+        title: `${responderCampaign.publicName} declined: ${debate.title}`,
+        body: 'An invitee declined your debate.',
+        href: `/debates/${debateId}`,
         actorId: actorUserId,
         actorDisplayName: responderCampaign.publicName,
-        subjectType: 'DebateChallenge',
-        subjectId: challenge.id,
+        subjectType: 'Debate',
+        subjectId: debateId,
       })
 
       return toChallenge(updated)
     }
 
-    // ACCEPT
-    const { updated, convertedDebateId } = await db.$transaction(async (tx) => {
+    // ACCEPT — confirm the invitee on the already-created Debate.
+    const updated = await db.$transaction(async (tx) => {
       await tx.debateChallengeInvitee.update({ where: { id: invitee.id }, data: { status: 'ACCEPTED' } })
+      await tx.debateParticipant.updateMany({
+        where: { debateId, campaignId: respondingCampaignId, status: 'INVITED' },
+        data: { status: 'CONFIRMED', joinedAt: new Date() },
+      })
       const invitees = await tx.debateChallengeInvitee.findMany({ where: { challengeId } })
       const allAccepted = invitees.every((i) => i.status === 'ACCEPTED')
-
-      if (!allAccepted) {
-        const partial = await tx.debateChallenge.update({
-          where: { id: challengeId },
-          data: { version: { increment: 1 } },
-          include: CHALLENGE_INCLUDE,
-        })
-        return { updated: partial, convertedDebateId: null as string | null }
-      }
-
-      // Every invitee is in — convert into a scheduled Debate, reusing the
-      // same MessageChannel infrastructure Conversations use (see
-      // messaging.prisma / MessagingService) so the live session's chat,
-      // sequencing and read-position tracking are the same code path.
-      const channel = await tx.messageChannel.create({ data: { type: 'DEBATE' } })
-      const participantCampaignIds = [challenge.initiatorCampaignId, ...invitees.map((i) => i.campaignId)]
-      const debate = await tx.debate.create({
-        data: {
-          challengeId: challenge.id,
-          topicId: challenge.topicId,
-          channelId: channel.id,
-          format: challenge.format,
-          minParticipants: participantCampaignIds.length,
-          maxParticipants: participantCampaignIds.length,
-          startAt: challenge.proposedAt ?? new Date(),
-          status: 'SCHEDULED',
-          participants: {
-            createMany: { data: participantCampaignIds.map((campaignId) => ({ campaignId, status: 'CONFIRMED' as const, joinedAt: new Date() })) },
-          },
-        },
-      })
-
-      const scheduledDebate = await tx.debate.findUniqueOrThrow({
-        where: { id: debate.id },
-        include: DEBATE_INCLUDE,
-      })
-      await appendDebateRiverEvent(tx, scheduledDebate, 'DebateScheduled')
-
-      const converted = await tx.debateChallenge.update({
+      return tx.debateChallenge.update({
         where: { id: challengeId },
-        data: { status: 'CONVERTED', version: { increment: 1 } },
+        data: {
+          status: allAccepted ? 'ACCEPTED' : 'CONVERTED',
+          version: { increment: 1 },
+        },
         include: CHALLENGE_INCLUDE,
       })
-      return { updated: converted, convertedDebateId: debate.id }
     })
 
-    if (convertedDebateId) {
-      const participantCampaigns = await db.campaign.findMany({
-        where: {
-          id: {
-            in: [
-              challenge.initiatorCampaignId,
-              ...challenge.invitees.map((i) => i.campaignId),
-            ],
-          },
-        },
-        select: { ownerId: true },
-      })
-      await notifications.notifyMany(
-        participantCampaigns.map((c) => ({
-          userId: c.ownerId,
-          type: 'DEBATE_CHALLENGE' as const,
-          dedupeKey: `debate_ready:${convertedDebateId}`,
-          title: 'Debate scheduled',
-          body: 'All parties accepted. Open the debate to start when ready.',
-          href: `/debates/${convertedDebateId}`,
-          actorId: actorUserId,
-          actorDisplayName: responderCampaign.publicName,
-          subjectType: 'Debate',
-          subjectId: convertedDebateId,
-        })),
-      )
-    }
+    await notifications.notify({
+      userId: initiator.ownerId,
+      type: 'DEBATE_CHALLENGE',
+      dedupeKey: `debate_accepted:${debateId}:${respondingCampaignId}`,
+      title: `${responderCampaign.publicName} joined: ${debate.title}`,
+      body: 'An invitee accepted your debate.',
+      href: `/debates/${debateId}`,
+      actorId: actorUserId,
+      actorDisplayName: responderCampaign.publicName,
+      subjectType: 'Debate',
+      subjectId: debateId,
+    })
 
     return toChallenge(updated)
   }
@@ -525,13 +569,24 @@ export class DebateService {
             }
           : {}),
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      // When scoping to a campaign (My debates), surface LIVE then SCHEDULED first.
+      orderBy: opts.campaignId
+        ? [{ status: 'asc' }, { startAt: 'asc' }, { id: 'asc' }]
+        : [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
       include: DEBATE_INCLUDE,
     })
 
-    const hasMore = debates.length > limit
-    const items = hasMore ? debates.slice(0, limit) : debates
+    // status enum order is SCHEDULED, LIVE, … — not ideal for "running first".
+    // Re-sort the page when campaign-scoped: LIVE/INTERRUPTED → SCHEDULED → rest.
+    const rank = (s: string) =>
+      s === 'LIVE' || s === 'INTERRUPTED' ? 0 : s === 'SCHEDULED' ? 1 : 2
+    const ordered = opts.campaignId
+      ? [...debates].sort((a, b) => rank(a.status) - rank(b.status) || a.startAt.getTime() - b.startAt.getTime())
+      : debates
+
+    const hasMore = ordered.length > limit
+    const items = hasMore ? ordered.slice(0, limit) : ordered
     const last = items[items.length - 1]
     const nextCursor = hasMore && last ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id }) : null
 
@@ -604,6 +659,68 @@ export class DebateService {
     }
 
     debateEvents.emit(`status:${debateId}`, { status: 'LIVE' })
+    return this.getDebate(debateId)
+  }
+
+  async cancelDebate(debateId: string, campaignId: string | null | undefined, actorUserId: string) {
+    const debate = await db.debate.findUnique({
+      where: { id: debateId },
+      include: { ...DEBATE_INCLUDE, challenge: true },
+    })
+    if (!debate) throw { statusCode: 404, message: 'Debate not found' }
+    if (debate.moderationState !== 'CLEAN') throw { statusCode: 403, message: 'Debate is unavailable' }
+    if (!['SCHEDULED', 'LIVE', 'INTERRUPTED'].includes(debate.status)) {
+      throw { statusCode: 409, message: 'Only a scheduled or live debate can be canceled' }
+    }
+
+    const initiatorCampaignId = debate.challenge?.initiatorCampaignId
+    if (!campaignId || campaignId !== initiatorCampaignId) {
+      throw { statusCode: 403, message: 'Only the debate creator can cancel' }
+    }
+
+    await db.$transaction(async (tx) => {
+      const result = await tx.debate.updateMany({
+        where: { id: debateId, status: { in: ['SCHEDULED', 'LIVE', 'INTERRUPTED'] } },
+        data: { status: 'CANCELED', endedAt: new Date(), version: { increment: 1 } },
+      })
+      if (result.count === 0) throw { statusCode: 409, message: 'Only a scheduled or live debate can be canceled' }
+      const canceled = await tx.debate.findUniqueOrThrow({ where: { id: debateId }, include: DEBATE_INCLUDE })
+      await appendDebateRiverEvent(tx, canceled, 'DebateCanceled')
+      if (debate.challengeId) {
+        await tx.debateChallenge.update({
+          where: { id: debate.challengeId },
+          data: { status: 'WITHDRAWN', version: { increment: 1 } },
+        })
+      }
+    })
+
+    const canceler = await db.campaign.findUniqueOrThrow({
+      where: { id: campaignId },
+      select: { publicName: true },
+    })
+    const others = debate.participants.filter((p) => p.campaignId !== campaignId && p.status !== 'DECLINED')
+    if (others.length > 0) {
+      const otherCampaigns = await db.campaign.findMany({
+        where: { id: { in: others.map((p) => p.campaignId) } },
+        select: { ownerId: true },
+      })
+      await notifications.notifyMany(
+        otherCampaigns.map((c) => ({
+          userId: c.ownerId,
+          type: 'DEBATE_CHALLENGE' as const,
+          dedupeKey: `debate_canceled:${debateId}`,
+          title: `Debate canceled: ${debate.title}`,
+          body: `${canceler.publicName} canceled the debate.`,
+          href: `/debates/${debateId}`,
+          actorId: actorUserId,
+          actorDisplayName: canceler.publicName,
+          subjectType: 'Debate',
+          subjectId: debateId,
+        })),
+      )
+    }
+
+    debateEvents.emit(`status:${debateId}`, { status: 'CANCELED' })
     return this.getDebate(debateId)
   }
 

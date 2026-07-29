@@ -13,7 +13,7 @@ DebateChallenge:
     debateId:
       type: string
       nullable: true
-      description: Set once the challenge converts to a Debate (status CONVERTED).
+      description: Set when the challenge creates/links a Debate (immediate on send).
     invitees:
       type: array
       items:
@@ -24,12 +24,18 @@ DebateChallenge:
 
 CreateDebateChallengeInput:
   type: object
-  required: [inviteeCampaignIds]
+  required: [inviteeCampaignIds, title, durationMinutes]
   properties:
     requestId: { type: string, description: "Idempotency key — a challenge has no natural dedup key, unlike a vote or ballot." }
+    title: { type: string, minLength: 1, maxLength: 200 }
+    description: { type: string, maxLength: 2000 }
+    durationMinutes: { type: integer, minimum: 5, maximum: 240, description: "Planned debate length in minutes." }
     topicId: { type: string }
     format: { type: string, enum: [ONE_ON_ONE, GROUP], default: ONE_ON_ONE }
-    proposedAt: { type: string, format: date-time }
+    proposedAt:
+      type: string
+      format: date-time
+      description: "Omit or set to now for an instant LIVE debate; future timestamp schedules it."
     expiresAt: { type: string, format: date-time }
     inviteeCampaignIds:
       type: array
@@ -45,11 +51,15 @@ RespondToChallengeInput:
 
 Debate:
   type: object
-  required: [id, format, minParticipants, maxParticipants, startAt, status, visibility, moderationState, version]
+  required: [id, title, durationMinutes, format, minParticipants, maxParticipants, startAt, status, visibility, moderationState, version]
   properties:
     id: { type: string }
     challengeId: { type: string, nullable: true }
+    initiatorCampaignId: { type: string, nullable: true, description: "Campaign that created the debate (challenge initiator)." }
     topicId: { type: string, nullable: true }
+    title: { type: string }
+    description: { type: string, nullable: true }
+    durationMinutes: { type: integer }
     format: { type: string, enum: [ONE_ON_ONE, GROUP] }
     minParticipants: { type: integer }
     maxParticipants: { type: integer }

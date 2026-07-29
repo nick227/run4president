@@ -10,6 +10,7 @@ import {
   useStartDebate,
   usePauseDebate,
   useCompleteDebate,
+  useCancelDebate,
   useRemoveDebateMessage,
   useMuteDebateParticipant,
   useUnmuteDebateParticipant,
@@ -20,6 +21,7 @@ import {
   useCastDebateAudienceVote,
   useDebateResults,
   useDebateReports,
+  useRespondToDebateChallenge,
 } from '@project/sdk'
 import { DebateChatTimeline } from '@/presentation/capabilities/debate-chat/DebateChatTimeline'
 import { DebateChatComposer } from '@/presentation/capabilities/debate-chat/DebateChatComposer'
@@ -40,12 +42,21 @@ export function DebateRecordComposition() {
   const startMutation = useStartDebate(debateId!)
   const pauseMutation = usePauseDebate(debateId!)
   const completeMutation = useCompleteDebate(debateId!)
+  const cancelMutation = useCancelDebate(debateId!)
   const sendMessageMutation = useSendDebateMessage(debateId!)
+  const respondMutation = useRespondToDebateChallenge(debate?.challengeId ?? '')
 
   const isActive = debate ? ['LIVE', 'INTERRUPTED', 'PAUSED'].includes(debate.status) : false
   const isParticipant = debate ? debate.participants.some(
     (p) => p.campaignId === myCampaignId && p.status === 'CONFIRMED'
   ) : false
+  const myParticipant = debate?.participants.find((p) => p.campaignId === myCampaignId)
+  const canAccept = Boolean(
+    debate?.challengeId
+    && myParticipant?.status === 'INVITED'
+    && ['SCHEDULED', 'LIVE', 'INTERRUPTED'].includes(debate.status),
+  )
+  const isCreator = Boolean(debate?.initiatorCampaignId && debate.initiatorCampaignId === myCampaignId)
 
   // Connect to SSE stream of events when live
   useEffect(() => {
@@ -447,7 +458,7 @@ export function DebateRecordComposition() {
     return (
       <SessionSurface
         config={{
-          title: `${debate.format.replaceAll('_', ' ')} debate`,
+          title: debate.title || `${debate.format.replaceAll('_', ' ')} debate`,
           lifecycle: debate.status === 'LIVE' ? 'active' : 'interrupted',
           sidebar,
           composer: isParticipant ? (
@@ -485,13 +496,55 @@ export function DebateRecordComposition() {
               {window.location.origin}/debates/{debate.id}
             </span>
           </p>
-          <Button onClick={() => startMutation.mutate()} disabled={startMutation.isPending}>
-            {startMutation.isPending ? 'Starting…' : 'Start debate now'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => startMutation.mutate()} disabled={startMutation.isPending}>
+              {startMutation.isPending ? 'Starting…' : 'Start debate now'}
+            </Button>
+            {isCreator ? (
+              <Button
+                variant="outline"
+                onClick={() => cancelMutation.mutate()}
+                disabled={cancelMutation.isPending}
+              >
+                Cancel debate
+              </Button>
+            ) : null}
+          </div>
         </div>
       )}
 
-      {['COMPLETED', 'ARCHIVED'].includes(debate.status) && (
+      {canAccept && debate.challengeId ? (
+        <div className="space-y-3 rounded-md border border-primary/30 bg-primary/5 p-4">
+          <p className="text-sm font-medium">You have been invited to this debate.</p>
+          <div className="flex gap-2">
+            <Button
+              onClick={() => respondMutation.mutate({ action: 'ACCEPT' })}
+              disabled={respondMutation.isPending}
+            >
+              Accept
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => respondMutation.mutate({ action: 'DECLINE' })}
+              disabled={respondMutation.isPending}
+            >
+              Decline
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {isCreator && (debate.status === 'LIVE' || debate.status === 'INTERRUPTED') && (
+        <Button
+          variant="outline"
+          onClick={() => cancelMutation.mutate()}
+          disabled={cancelMutation.isPending}
+        >
+          Cancel debate
+        </Button>
+      )}
+
+      {['COMPLETED', 'ARCHIVED', 'CANCELED'].includes(debate.status) && (
         <div className="space-y-2">
           <h2 className="text-lg font-semibold text-foreground">Transcript</h2>
           <DebateChatTimeline

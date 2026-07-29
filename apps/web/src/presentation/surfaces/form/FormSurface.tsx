@@ -9,6 +9,7 @@ export function FormSurface<T extends FieldValues>({
   footer,
   formId,
   hideSubmit,
+  onValuesChange,
 }: FormSurfaceProps<T>) {
   return (
     <div className="space-y-4">
@@ -25,6 +26,7 @@ export function FormSurface<T extends FieldValues>({
         submitLabel={config.submitLabel}
         defaultValues={config.defaultValues}
         isLoading={isLoading}
+        onValuesChange={onValuesChange}
       />
     </div>
   )

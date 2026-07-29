@@ -39,7 +39,7 @@ describe('createPoll', () => {
       method: 'POST',
       url: '/polls',
       headers: asAuth(testUserId),
-      payload: {"ownerType":"PLATFORM","questions":[{"questionVersionId":"test-value","order":1}]},
+      payload: {"ownerType":"PLATFORM","questions":[{"order":1}]},
       
     })
     expect(res.statusCode).toBe(201)

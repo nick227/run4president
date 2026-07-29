@@ -16,9 +16,13 @@ export function useDebateTranscriptQuery(debateId: string) {
   return useDebateTranscript(debateId)
 }
 
-
 export function mapDebate(data: {
   id: string
+  challengeId?: string | null
+  initiatorCampaignId?: string | null
+  title?: string
+  description?: string | null
+  durationMinutes?: number
   format: string
   status: string
   startAt?: string | null
@@ -32,6 +36,11 @@ export function mapDebate(data: {
 }): Debate {
   return {
     id: data.id,
+    challengeId: data.challengeId,
+    initiatorCampaignId: data.initiatorCampaignId,
+    title: data.title ?? '',
+    description: data.description,
+    durationMinutes: data.durationMinutes ?? 60,
     format: data.format,
     status: data.status,
     startAt: data.startAt,
@@ -40,9 +49,9 @@ export function mapDebate(data: {
     topicId: data.topicId,
     visibility: data.visibility,
     moderationState: data.moderationState,
-    currentRound: (data as any).currentRound ?? 1,
-    roundEndsAt: (data as any).roundEndsAt,
-    activeSpeakerId: (data as any).activeSpeakerId,
+    currentRound: (data as { currentRound?: number }).currentRound ?? 1,
+    roundEndsAt: (data as { roundEndsAt?: string | null }).roundEndsAt,
+    activeSpeakerId: (data as { activeSpeakerId?: string | null }).activeSpeakerId,
     participants: (data.participants ?? [])
       .filter((p): p is { campaignId: string; status: string; publicName?: string | null; ownerId?: string | null; isMuted?: boolean } =>
         Boolean(p.campaignId && p.status),

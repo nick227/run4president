@@ -8,7 +8,8 @@ export type PollQuestion = {
   order: number
   wording?: string
   answerType?: string
-  options?: Array<{ value: string; label: string }> | null
+  options?: Array<{ value: string; label: string; imageUrl?: string | null }> | null
+  config?: { maxSelections?: number } | null
 }
 
 export type PollSummary = {
@@ -25,6 +26,8 @@ export type PollSummary = {
 export type Poll = {
   id: string
   purpose?: string | null
+  description?: string | null
+  thumbnailMediaUrl?: string | null
   status: PollStatus
   ownerType: PollOwnerType
   ownerCampaignId?: string | null
@@ -32,15 +35,4 @@ export type Poll = {
   allowPartialCompletion: boolean
   questions: PollQuestion[]
   slug?: string | null
-}
-
-export type QuestionBankItem = {
-  id: string
-  code: string
-  version: number
-  wording: string
-  answerType: string
-  options?: Array<{ value: string; label: string }> | null
-  topicId?: string | null
-  status: string
 }

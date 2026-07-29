@@ -1,5 +1,10 @@
 export type Debate = {
   id: string
+  challengeId?: string | null
+  initiatorCampaignId?: string | null
+  title: string
+  description?: string | null
+  durationMinutes: number
   format: string
   status: string
   startAt?: string | null

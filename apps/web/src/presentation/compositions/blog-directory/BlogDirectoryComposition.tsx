@@ -20,7 +20,16 @@ function config(): CollectionConfig<Post> {
       const thumbnail = item.media.find((media) => media.id === item.thumbnailMediaId) ?? item.media[0]
       return (
         <article className="grid grid-cols-[6rem_1fr] gap-4 py-2">
-          {thumbnail?.thumbnailUrl || thumbnail?.url ? (
+          {thumbnail?.kind === 'VIDEO' && thumbnail.url && !thumbnail.thumbnailUrl ? (
+            <video
+              src={resolveMediaUrl(thumbnail.url)}
+              aria-label={`${item.title} video preview`}
+              className="h-24 w-24 rounded-md object-cover"
+              muted
+              playsInline
+              preload="metadata"
+            />
+          ) : thumbnail?.thumbnailUrl || thumbnail?.url ? (
             <img
               src={resolveMediaUrl(thumbnail.thumbnailUrl ?? thumbnail.url!)}
               alt=""

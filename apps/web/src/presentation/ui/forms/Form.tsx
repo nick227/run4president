@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import {
   useForm,
   type DefaultValues,
@@ -44,6 +44,8 @@ interface FormProps<T extends FieldValues> {
   defaultValues?: DefaultValues<T>
   isLoading?: boolean
   className?: string
+  /** Fires on every keystroke — for a live preview that mirrors form state. */
+  onValuesChange?: (values: Partial<T>) => void
 }
 
 export function Form<T extends FieldValues>({
@@ -58,6 +60,7 @@ export function Form<T extends FieldValues>({
   defaultValues,
   isLoading = false,
   className,
+  onValuesChange,
 }: FormProps<T>) {
   const resolvedSections: FieldSection[] =
     sections ??
@@ -80,11 +83,18 @@ export function Form<T extends FieldValues>({
     register,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<T>({
     resolver: zodResolver(schema),
     defaultValues,
   })
+
+  useEffect(() => {
+    if (!onValuesChange) return
+    const subscription = watch((values) => onValuesChange(values as Partial<T>))
+    return () => subscription.unsubscribe()
+  }, [watch, onValuesChange])
 
   return (
     <form

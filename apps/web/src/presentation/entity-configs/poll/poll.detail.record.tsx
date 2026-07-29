@@ -12,20 +12,28 @@ export function buildPollDetailRecordConfig(
   return {
     variant: 'public',
     title: poll.purpose || 'Poll',
+    subtitle: poll.description ?? undefined,
     headerActions: <Badge tone={canTake ? 'success' : 'muted'}>{poll.status}</Badge>,
     sections: [
       {
         id: 'action',
-        content: owner?.canPublish ? (
-          <Button size="lg" className="primary-action" loading={owner.isPublishing} onClick={owner.onPublish}>
-            Publish poll
-          </Button>
-        ) : canTake ? (
-          <ActionLink to={`/polls/${poll.id}/take`} size="lg" className="primary-action">
-            Take poll
-          </ActionLink>
-        ) : (
-          <p className="text-sm text-muted-foreground">This poll is not accepting new answers.</p>
+        content: (
+          <div className="space-y-4">
+            {poll.thumbnailMediaUrl ? (
+              <img src={poll.thumbnailMediaUrl} alt="" className="max-h-72 w-full rounded-md object-cover" />
+            ) : null}
+            {owner?.canPublish ? (
+              <Button size="lg" className="primary-action" loading={owner.isPublishing} onClick={owner.onPublish}>
+                Publish poll
+              </Button>
+            ) : canTake ? (
+              <ActionLink to={`/polls/${poll.id}/take`} size="lg" className="primary-action">
+                Take poll
+              </ActionLink>
+            ) : (
+              <p className="text-sm text-muted-foreground">This poll is not accepting new answers.</p>
+            )}
+          </div>
         ),
       },
       {

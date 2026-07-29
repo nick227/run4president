@@ -45,7 +45,7 @@ describe('createDebateChallenge', () => {
       method: 'POST',
       url: '/debate-challenges',
       headers: asAuth(testUserId),
-      payload: {"inviteeCampaignIds":["test-value"]},
+      payload: {"inviteeCampaignIds":["test-value"],"title":"x","durationMinutes":5},
       
     })
     expect(res.statusCode).toBe(201)
@@ -193,6 +193,28 @@ describe('completeDebate', () => {
     })
     expect(res.statusCode).toBe(200)
     await validateResponse('completeDebate', 200, res.json())
+  })
+})
+
+describe('cancelDebate', () => {
+  it('requires auth', async () => {
+    const res = await app.inject({ method: 'POST', url: '/debates/test-value/cancel' })
+    expect(res.statusCode).toBe(401)
+  })
+
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /debates/{debateId}/cancel', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/debates/test-value/cancel',
+      headers: asAuth(testUserId),
+      
+    })
+    expect(res.statusCode).toBe(200)
+    await validateResponse('cancelDebate', 200, res.json())
   })
 })
 

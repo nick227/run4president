@@ -39,6 +39,18 @@ async function seedImage(ownerId: string, suffix: string) {
   })
 }
 
+async function seedVideo(ownerId: string, suffix: string) {
+  return db.media.create({
+    data: {
+      ownerId,
+      kind: 'VIDEO',
+      status: 'READY',
+      url: `/media/${suffix}/content`,
+      moderationState: 'CLEAN',
+    },
+  })
+}
+
 describe('universal post formats (real database)', () => {
   it('publishes a categorized story through Post and projects one rich River summary', async () => {
     const campaign = await db.campaign.create({
@@ -123,6 +135,42 @@ describe('universal post formats (real database)', () => {
       method: 'GET',
       url: `/reactions?subjectType=POST&subjectId=${response.json().data.id}`,
     })).json().data).toHaveLength(1)
+  })
+
+  it('uses one uploaded video as the story media and thumbnail', async () => {
+    const campaign = await db.campaign.create({
+      data: {
+        ownerId: testUserId,
+        handle: 'video-story-author',
+        publicName: 'Video Story Author',
+        status: 'ACTIVE',
+        launchedAt: new Date(),
+      },
+    })
+    const { news } = await seedCategories()
+    const video = await seedVideo(testUserId, 'story-video')
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/posts',
+      headers: asAuth(testUserId),
+      payload: {
+        campaignId: campaign.id,
+        format: 'STORY',
+        title: 'One video story',
+        body: 'A single uploaded video is enough.',
+        mediaIds: [video.id],
+        thumbnailMediaId: video.id,
+        categoryTopicId: news.id,
+      },
+    })
+
+    expect(response.statusCode, response.body).toBe(201)
+    expect(response.json().data).toMatchObject({
+      format: 'STORY',
+      mediaIds: [video.id],
+      thumbnailMediaId: video.id,
+    })
   })
 
   it('reserves Announcements and static pages for exact administrators and never projects pages', async () => {

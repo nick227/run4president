@@ -66,6 +66,15 @@ export async function completeDebate(request: any, reply: any) {
   return reply.send({ data: debate })
 }
 
+export async function cancelDebate(request: any, reply: any) {
+  const debate = await debateService.cancelDebate(
+    request.params.debateId,
+    request.user?.campaign?.id,
+    request.user.id,
+  )
+  return reply.send({ data: debate })
+}
+
 export async function getDebateTranscript(request: any, reply: any) {
   const result = await debateService.getTranscript(request.params.debateId, request.query)
   return reply.send(result)

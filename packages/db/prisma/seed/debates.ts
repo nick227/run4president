@@ -92,6 +92,9 @@ export async function seedDebates(campaigns: CampaignRow[]) {
       data: {
         challengeId: acceptedChallenge.id,
         topicId: faker.helpers.arrayElement(topics).id,
+        title: faker.helpers.arrayElement(DEBATE_TOPICS),
+        description: faker.lorem.sentence(),
+        durationMinutes: 60,
         format: 'ONE_ON_ONE',
         startAt: daysAgo(-5),
         lockAt: daysAgo(-5),
@@ -116,6 +119,9 @@ export async function seedDebates(campaigns: CampaignRow[]) {
     const archivedDebate = await db.debate.create({
       data: {
         topicId: faker.helpers.arrayElement(topics).id,
+        title: faker.helpers.arrayElement(DEBATE_TOPICS),
+        description: faker.lorem.sentence(),
+        durationMinutes: 45,
         format: 'ONE_ON_ONE',
         startAt: daysAgo(45),
         lockAt: daysAgo(45),

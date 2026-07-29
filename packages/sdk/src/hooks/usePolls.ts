@@ -37,9 +37,22 @@ export function useCreatePoll() {
       ownerCampaignId?: string
       ownerPartyId?: string
       purpose?: string
+      description?: string
+      thumbnailMediaId?: string
+      audience?: 'PUBLIC' | 'AUTHENTICATED'
       allowPartialCompletion?: boolean
       allowRevision?: boolean
-      questions: Array<{ questionVersionId: string; order: number }>
+      questions: Array<{
+        questionVersionId?: string
+        order: number
+        config?: { maxSelections?: number }
+        newQuestion?: {
+          wording: string
+          answerType: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'RATING'
+          options?: Array<{ value?: string; label?: string; imageMediaId?: string }>
+          ratingMax?: 5 | 10
+        }
+      }>
     }) => {
       const { data, error, response } = await getApiClient().POST('/polls', {
         body: {

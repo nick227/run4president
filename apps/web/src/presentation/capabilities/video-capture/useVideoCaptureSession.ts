@@ -208,6 +208,14 @@ export function useVideoCaptureSession() {
     }
   }, [clearTick, connectCamera, stopAudio])
 
+  const disconnectCamera = useCallback(async () => {
+    await restart()
+    stopStream(streamRef.current)
+    streamRef.current = null
+    if (videoRef.current) videoRef.current.srcObject = null
+    setPhase('idle')
+  }, [restart])
+
   const flipCamera = useCallback(async () => {
     const next = facingMode === 'user' ? 'environment' : 'user'
     setFacingMode(next)
@@ -267,6 +275,7 @@ export function useVideoCaptureSession() {
     resumeRecording,
     finishRecording,
     restart,
+    disconnectCamera,
     flipCamera,
     selectVideoDevice,
     selectAudioDevice,
