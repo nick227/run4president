@@ -5,3 +5,7 @@ export * from './useVoting'
 export * from './usePolls'
 export * from './useEntities'
 export * from './useElections'
+export * from './usePosts'
+export * from './useDebates'
+
+export * from './useMedia'

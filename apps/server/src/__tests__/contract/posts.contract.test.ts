@@ -14,7 +14,11 @@ describe('createPost', () => {
     expect(res.statusCode).toBe(401)
   })
 
-  it('responds 501 not implemented — this module has not been built yet', async () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('POST /posts', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/posts',
@@ -22,8 +26,8 @@ describe('createPost', () => {
       payload: {"body":"x","kind":"TEXT"},
       
     })
-    expect(res.statusCode).toBe(501)
-    expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
+    expect(res.statusCode).toBe(201)
+    await validateResponse('createPost', 201, res.json())
   })
 })
 
@@ -49,16 +53,20 @@ describe('updatePost', () => {
     expect(res.statusCode).toBe(401)
   })
 
-  it('responds 501 not implemented — this module has not been built yet', async () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('PATCH /posts/{postId}', async () => {
     const res = await app.inject({
       method: 'PATCH',
       url: '/posts/test-value',
       headers: asAuth(testUserId),
-      payload: {},
+      payload: {"version":1},
       
     })
-    expect(res.statusCode).toBe(501)
-    expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
+    expect(res.statusCode).toBe(200)
+    await validateResponse('updatePost', 200, res.json())
   })
 })
 
@@ -68,14 +76,18 @@ describe('deletePost', () => {
     expect(res.statusCode).toBe(401)
   })
 
-  it('responds 501 not implemented — this module has not been built yet', async () => {
+  // Skipped: needs real domain fixtures this generator can't infer (a
+  // campaign, a poll, party membership, etc). Seed them, remove .skip,
+  // and this becomes a real contract test — see src/__tests__/integration/
+  // for worked examples against the implemented modules.
+  it.skip('DELETE /posts/{postId}', async () => {
     const res = await app.inject({
       method: 'DELETE',
       url: '/posts/test-value',
       headers: asAuth(testUserId),
       
     })
-    expect(res.statusCode).toBe(501)
-    expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
+    expect(res.statusCode).toBe(200)
+    await validateResponse('deletePost', 200, res.json())
   })
 })

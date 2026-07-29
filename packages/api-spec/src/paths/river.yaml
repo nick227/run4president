@@ -17,7 +17,13 @@ collection:
         name: partyId
         schema: { type: string }
       - in: query
+        name: creatorCampaignId
+        schema: { type: string }
+      - in: query
         name: renderKind
+        schema: { type: string }
+      - in: query
+        name: sourceEntityType
         schema: { type: string }
     responses:
       '200':

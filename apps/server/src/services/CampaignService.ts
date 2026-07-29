@@ -1,5 +1,6 @@
 import { db } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
+import { appendRiverDomainEvent } from './DomainEventService'
 
 function toSummary(c: any) {
   return {
@@ -105,12 +106,41 @@ export class CampaignService {
 
   async launch(campaignId: string, userId: string) {
     await this._assertOwner(campaignId, userId)
-    const result = await db.campaign.updateMany({
-      where: { id: campaignId, status: 'DRAFT' },
-      data: { status: 'ACTIVE', launchedAt: new Date(), version: { increment: 1 } },
+    const campaign = await db.$transaction(async (tx) => {
+      const result = await tx.campaign.updateMany({
+        where: { id: campaignId, status: 'DRAFT' },
+        data: { status: 'ACTIVE', launchedAt: new Date(), version: { increment: 1 } },
+      })
+      if (result.count === 0) throw { statusCode: 409, message: 'Only a draft campaign can be launched' }
+      const launched = await tx.campaign.findUniqueOrThrow({
+        where: { id: campaignId },
+        include: includeMedia,
+      })
+      await appendRiverDomainEvent(tx, {
+        eventType: 'CampaignLaunched',
+        entityType: 'Campaign',
+        entityId: launched.id,
+        entityVersion: launched.version,
+        river: {
+          dedupeKey: `campaign:${launched.id}:launched`,
+          sourceEntityType: 'Campaign',
+          creatorType: 'CAMPAIGN',
+          creatorCampaignId: launched.id,
+          partyId: launched.currentPartyId,
+          publishedAt: launched.launchedAt!.toISOString(),
+          visibility: 'PUBLIC',
+          renderKind: 'campaign_launched',
+          renderPayload: {
+            creatorDisplayName: launched.publicName,
+            creatorAvatarUrl: launched.portraitMedia?.url ?? null,
+            title: `${launched.publicName} joined the presidential race`,
+            excerpt: launched.slogan ?? launched.statement,
+          },
+        },
+      })
+      return launched
     })
-    if (result.count === 0) throw { statusCode: 409, message: 'Only a draft campaign can be launched' }
-    return this.get(campaignId)
+    return toFull(campaign)
   }
 
   async suspend(campaignId: string, userId: string) {

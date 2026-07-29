@@ -14,11 +14,7 @@ describe('getRiver', () => {
     expect(res.statusCode).toBe(401)
   })
 
-  // Skipped: needs real domain fixtures this generator can't infer (a
-  // campaign, a poll, party membership, etc). Seed them, remove .skip,
-  // and this becomes a real contract test — see src/__tests__/integration/
-  // for worked examples against the implemented modules.
-  it.skip('GET /river', async () => {
+  it('GET /river', async () => {
     const res = await app.inject({
       method: 'GET',
       url: '/river',

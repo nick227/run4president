@@ -16,8 +16,11 @@ import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import * as handlers from './handlers'
 import * as security from './plugins/security'
+import { RiverWorker } from './workers/RiverWorker'
 
-const server = Fastify({ logger: true })
+// Base64 expands media payloads by ~33%; 40 MB safely accommodates the
+// current 25 MB video policy without allowing unbounded JSON bodies.
+const server = Fastify({ logger: true, bodyLimit: 40 * 1024 * 1024 })
 
 const specPath = resolve(__dirname, '../../../packages/api-spec/openapi.yaml')
 const spec = load(readFileSync(specPath, 'utf-8')) as object
@@ -78,6 +81,11 @@ async function main() {
     port: Number(process.env.PORT ?? 3001),
     host: '0.0.0.0',
   })
+
+  // The no-broker MVP runs the durable River consumer in-process. A
+  // separate worker process can use the same RiverWorker once deployment
+  // topology requires independent scaling.
+  new RiverWorker().startPolling()
 }
 
 main().catch((err) => {

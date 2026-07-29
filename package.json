@@ -20,7 +20,10 @@
     "db:seed": "pnpm --filter @project/db db:seed",
     "db:studio": "pnpm --filter @project/db db:studio",
     "db:validate": "pnpm --filter @project/db exec prisma validate",
-    "db:format": "pnpm --filter @project/db exec prisma format"
+    "db:format": "pnpm --filter @project/db exec prisma format",
+    "river:work": "tsx scripts/river-worker.ts drain",
+    "river:watch": "tsx scripts/river-worker.ts watch",
+    "river:rebuild-posts": "tsx scripts/river-worker.ts rebuild-posts"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.0",

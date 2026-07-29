@@ -243,3 +243,31 @@ transcript:
                   items: { $ref: '../openapi.yaml#/components/schemas/Message' }
                 meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
       '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+messages:
+  post:
+    operationId: sendDebateMessage
+    summary: Send debate message.
+    tags: [debates]
+    description: Only confirmed participants can send messages while the debate is LIVE.
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/SendMessageInput' }
+    responses:
+      '201':
+        description: Message accepted
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Message' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+

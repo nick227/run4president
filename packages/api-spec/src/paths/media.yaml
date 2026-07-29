@@ -41,6 +41,72 @@ byId:
               properties:
                 data: { $ref: '../openapi.yaml#/components/schemas/Media' }
       '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+  delete:
+    operationId: removeMedia
+    summary: Remove media.
+    tags: [media]
+    parameters:
+      - in: path
+        name: mediaId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Media removed and attached post projections refreshed
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Media' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+content:
+  put:
+    operationId: uploadMediaContent
+    summary: Upload media content.
+    tags: [media]
+    description: Database-backed MVP upload target. Object-storage adapters may replace this endpoint without changing Media IDs.
+    parameters:
+      - in: path
+        name: mediaId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/UploadMediaContentInput' }
+    responses:
+      '200':
+        description: Content durably stored
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Media' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+  get:
+    operationId: getMediaContent
+    summary: Get media content.
+    security: []
+    tags: [media]
+    parameters:
+      - in: path
+        name: mediaId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Durable media bytes
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
 
 complete:
   post:
@@ -53,6 +119,10 @@ complete:
         name: mediaId
         required: true
         schema: { type: string }
+    requestBody:
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CompleteMediaUploadInput' }
     responses:
       '200':
         description: Accepted for processing
@@ -63,3 +133,5 @@ complete:
               properties:
                 data: { $ref: '../openapi.yaml#/components/schemas/Media' }
       '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }

@@ -12,6 +12,7 @@ import { Badge } from '@/presentation/ui/layout/Badge'
 import { Link } from 'react-router-dom'
 import { ComposeLink } from '@/presentation/capabilities/posts/LocalPostCard'
 import { NounLink } from '@/presentation/ui/navigation/NounLink'
+import { resolveMediaUrl } from '@/infrastructure/media/urls'
 
 function payloadText(payload: Record<string, unknown>, key: string): string | null {
   const value = payload[key]
@@ -36,7 +37,13 @@ function MediaThumb({ url, kind }: { url: string; kind?: string | null }) {
   if (kind === 'video') {
     return (
       <div className="relative mt-2 overflow-hidden rounded-md bg-muted">
-        <img src={url} alt="" className="max-h-40 w-full object-cover" />
+        <video
+          src={resolveMediaUrl(url)}
+          className="max-h-64 w-full object-cover"
+          controls
+          playsInline
+          preload="metadata"
+        />
         <Clapperboard
           size={18}
           className="absolute bottom-2 right-2 text-white drop-shadow"
@@ -45,7 +52,13 @@ function MediaThumb({ url, kind }: { url: string; kind?: string | null }) {
       </div>
     )
   }
-  return <img src={url} alt="" className="mt-2 max-h-40 w-full rounded-md object-cover" />
+  return (
+    <img
+      src={resolveMediaUrl(url)}
+      alt=""
+      className="mt-2 max-h-64 w-full rounded-md object-cover"
+    />
+  )
 }
 
 function CreatorBlock({ item }: { item: RiverItem }) {
@@ -113,6 +126,7 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
         item.renderKind
       const excerpt = payloadText(item.renderPayload, 'excerpt')
       const mediaUrl = payloadText(item.renderPayload, 'mediaThumbnailUrl')
+        ?? payloadText(item.renderPayload, 'mediaUrl')
       const mediaKind = payloadText(item.renderPayload, 'mediaKind')
       const href = riverItemHref(item)
       const showExcerpt = excerpt && excerpt !== title

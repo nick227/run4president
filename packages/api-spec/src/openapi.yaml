@@ -151,6 +151,10 @@ components:
       $ref: './components/schemas/content.yaml#/CreateMediaUploadInput'
     MediaUploadTarget:
       $ref: './components/schemas/content.yaml#/MediaUploadTarget'
+    UploadMediaContentInput:
+      $ref: './components/schemas/content.yaml#/UploadMediaContentInput'
+    CompleteMediaUploadInput:
+      $ref: './components/schemas/content.yaml#/CompleteMediaUploadInput'
     Topic:
       $ref: './components/schemas/content.yaml#/Topic'
 
@@ -301,6 +305,7 @@ paths:
   # --- media ---
   /media/uploads: { $ref: './paths/media.yaml#/uploads' }
   /media/{mediaId}: { $ref: './paths/media.yaml#/byId' }
+  /media/{mediaId}/content: { $ref: './paths/media.yaml#/content' }
   /media/{mediaId}/complete: { $ref: './paths/media.yaml#/complete' }
 
   # --- topics ---
@@ -360,6 +365,7 @@ paths:
   /debates/{debateId}/pause: { $ref: './paths/debates.yaml#/pause' }
   /debates/{debateId}/complete: { $ref: './paths/debates.yaml#/complete' }
   /debates/{debateId}/transcript: { $ref: './paths/debates.yaml#/transcript' }
+  /debates/{debateId}/messages: { $ref: './paths/debates.yaml#/messages' }
 
   # --- conversations / messaging ---
   /conversations: { $ref: './paths/conversations.yaml#/collection' }

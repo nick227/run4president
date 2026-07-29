@@ -8,7 +8,7 @@ ModerationState: &ModerationState
 
 Post:
   type: object
-  required: [id, authorType, kind, visibility, moderationState, createdAt]
+  required: [id, authorType, kind, visibility, version, moderationState, createdAt]
   properties:
     id: { type: string }
     authorType: { type: string, enum: [CAMPAIGN, SYSTEM] }
@@ -18,6 +18,7 @@ Post:
       type: string
       enum: [TEXT, IMAGE, AUDIO, VIDEO, POLL_SHARE, DEBATE_ANNOUNCEMENT, PARTY_UPDATE, MILESTONE]
     visibility: *Visibility
+    version: { type: integer, minimum: 1 }
     mediaIds:
       type: array
       items: { type: string }
@@ -49,9 +50,17 @@ CreatePostInput:
 
 UpdatePostInput:
   type: object
+  required: [version]
   properties:
+    version: { type: integer, minimum: 1 }
     body: { type: string, minLength: 1, maxLength: 5000 }
     visibility: *Visibility
+    kind:
+      type: string
+      enum: [TEXT, IMAGE, AUDIO, VIDEO, POLL_SHARE, PARTY_UPDATE]
+    mediaIds:
+      type: array
+      items: { type: string }
 
 Media:
   type: object
@@ -60,6 +69,10 @@ Media:
     id: { type: string }
     kind: { type: string, enum: [IMAGE, AUDIO, VIDEO, FILE] }
     status: { type: string, enum: [UPLOADING, PROCESSING, READY, FAILED, REMOVED] }
+    originalFilename: { type: string, nullable: true }
+    contentType: { type: string, nullable: true }
+    sizeBytes: { type: integer, nullable: true }
+    failureReason: { type: string, nullable: true }
     url: { type: string, nullable: true }
     thumbnailUrl: { type: string, nullable: true }
     durationSeconds: { type: integer, nullable: true }
@@ -92,6 +105,20 @@ MediaUploadTarget:
     headers:
       type: object
       additionalProperties: { type: string }
+
+UploadMediaContentInput:
+  type: object
+  required: [contentBase64, contentType]
+  properties:
+    contentBase64: { type: string, minLength: 1 }
+    contentType: { type: string }
+
+CompleteMediaUploadInput:
+  type: object
+  properties:
+    width: { type: integer, minimum: 1 }
+    height: { type: integer, minimum: 1 }
+    durationSeconds: { type: integer, minimum: 0 }
 
 Topic:
   type: object

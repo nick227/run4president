@@ -11,20 +11,24 @@ import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
 // from Post/Poll/etc. — building the projection worker is not a
 // prerequisite for the read path to be correct.
 export class RiverService {
-  async getPage(opts: { cursor?: string; limit?: number; topicId?: string; partyId?: string; renderKind?: string }) {
+  async getPage(opts: { cursor?: string; limit?: number; topicId?: string; partyId?: string; creatorCampaignId?: string; renderKind?: string; sourceEntityType?: string }) {
     const limit = normalizeLimit(opts.limit)
     const cursor = decodeCursor(opts.cursor)
 
     const items = await db.riverItem.findMany({
       where: {
-        moderationState: { not: 'REMOVED' },
+        // UNDER_REVIEW is intentionally hidden just like REMOVED. FLAGGED
+        // remains visible until a moderator makes a restrictive decision.
+        moderationState: { in: ['CLEAN', 'FLAGGED'] },
         // V1 has no party-membership or moderator-role checks wired into
         // this read path yet — restrict to the two visibility scopes we
         // can currently verify (PUBLIC, AUTHENTICATED) rather than risk
         // leaking PARTY_MEMBERS/MODERATORS/ADMINISTRATORS content.
         visibility: { in: ['PUBLIC', 'AUTHENTICATED'] },
         ...(opts.partyId ? { partyId: opts.partyId } : {}),
+        ...(opts.creatorCampaignId ? { creatorCampaignId: opts.creatorCampaignId } : {}),
         ...(opts.renderKind ? { renderKind: opts.renderKind } : {}),
+        ...(opts.sourceEntityType ? { sourceEntityType: opts.sourceEntityType } : {}),
         ...(opts.topicId ? { topics: { some: { topicId: opts.topicId } } } : {}),
         ...(cursor
           ? {

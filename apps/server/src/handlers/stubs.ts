@@ -19,12 +19,6 @@ function notImplemented(request: any, reply: any) {
 
 export const listPositions = notImplemented
 export const upsertPosition = notImplemented
-export const createPost = notImplemented
-export const updatePost = notImplemented
-export const deletePost = notImplemented
-export const createMediaUpload = notImplemented
-export const getMedia = notImplemented
-export const completeMediaUpload = notImplemented
 export const listTopics = notImplemented
 export const getTopic = notImplemented
 export const listQuestions = notImplemented

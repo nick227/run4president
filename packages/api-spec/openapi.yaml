@@ -785,6 +785,88 @@ paths:
                     $ref: '#/components/schemas/Media'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: removeMedia
+      summary: Remove media.
+      tags:
+        - media
+      parameters:
+        - in: path
+          name: mediaId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Media removed and attached post projections refreshed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Media'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /media/{mediaId}/content:
+    put:
+      operationId: uploadMediaContent
+      summary: Upload media content.
+      tags:
+        - media
+      description: Database-backed MVP upload target. Object-storage adapters may replace this endpoint without changing Media IDs.
+      parameters:
+        - in: path
+          name: mediaId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadMediaContentInput'
+      responses:
+        '200':
+          description: Content durably stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Media'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    get:
+      operationId: getMediaContent
+      summary: Get media content.
+      security: []
+      tags:
+        - media
+      parameters:
+        - in: path
+          name: mediaId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Durable media bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
   /media/{mediaId}/complete:
     post:
       operationId: completeMediaUpload
@@ -798,6 +880,11 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteMediaUploadInput'
       responses:
         '200':
           description: Accepted for processing
@@ -808,6 +895,10 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/Media'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
   /topics:
@@ -2292,6 +2383,37 @@ paths:
                     $ref: '#/components/schemas/PaginatedMeta'
         '400':
           $ref: '#/components/responses/ValidationFailed'
+  /debates/{debateId}/messages:
+    post:
+      operationId: sendDebateMessage
+      summary: Send debate message.
+      tags:
+        - debates
+      description: Only confirmed participants can send messages while the debate is LIVE.
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageInput'
+      responses:
+        '201':
+          description: Message accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Message'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /conversations:
     get:
       operationId: listConversations
@@ -2992,7 +3114,15 @@ paths:
           schema:
             type: string
         - in: query
+          name: creatorCampaignId
+          schema:
+            type: string
+        - in: query
           name: renderKind
+          schema:
+            type: string
+        - in: query
+          name: sourceEntityType
           schema:
             type: string
       responses:
@@ -3659,6 +3789,7 @@ components:
         - authorType
         - kind
         - visibility
+        - version
         - moderationState
         - createdAt
       properties:
@@ -3696,6 +3827,9 @@ components:
             - MODERATORS
             - ADMINISTRATORS
             - SYSTEM_ONLY
+        version:
+          type: integer
+          minimum: 1
         mediaIds:
           type: array
           items:
@@ -3763,7 +3897,12 @@ components:
             type: string
     UpdatePostInput:
       type: object
+      required:
+        - version
       properties:
+        version:
+          type: integer
+          minimum: 1
         body:
           type: string
           minLength: 1
@@ -3778,6 +3917,19 @@ components:
             - MODERATORS
             - ADMINISTRATORS
             - SYSTEM_ONLY
+        kind:
+          type: string
+          enum:
+            - TEXT
+            - IMAGE
+            - AUDIO
+            - VIDEO
+            - POLL_SHARE
+            - PARTY_UPDATE
+        mediaIds:
+          type: array
+          items:
+            type: string
     Media:
       type: object
       required:
@@ -3804,6 +3956,18 @@ components:
             - READY
             - FAILED
             - REMOVED
+        originalFilename:
+          type: string
+          nullable: true
+        contentType:
+          type: string
+          nullable: true
+        sizeBytes:
+          type: integer
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
         url:
           type: string
           nullable: true
@@ -3874,6 +4038,29 @@ components:
           type: object
           additionalProperties:
             type: string
+    UploadMediaContentInput:
+      type: object
+      required:
+        - contentBase64
+        - contentType
+      properties:
+        contentBase64:
+          type: string
+          minLength: 1
+        contentType:
+          type: string
+    CompleteMediaUploadInput:
+      type: object
+      properties:
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        durationSeconds:
+          type: integer
+          minimum: 0
     Topic:
       type: object
       required:

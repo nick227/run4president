@@ -21,7 +21,7 @@ afterEach(async () => {
       "RankingSnapshot", "ElectionVote", "ElectionBallot", "ElectionCandidate", "Election", "CandidateVote",
       "PollAnswer", "PollResponse", "PollQuestion", "Poll",
       "Question",
-      "PostTopic", "PostMedia", "Post", "Media", "Topic",
+      "PostTopic", "PostMedia", "Post", "MediaObject", "Media", "Topic",
       "Position", "Campaign",
       "IdentityAssurance", "Session", "User"
     RESTART IDENTITY CASCADE

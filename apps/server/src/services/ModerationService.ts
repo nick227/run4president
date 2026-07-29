@@ -1,5 +1,6 @@
 import { db } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
+import { appendPostEvent, POST_INCLUDE } from './PostService'
 
 const POLICY_VERSION = 'v1'
 
@@ -160,14 +161,28 @@ export class ModerationService {
     switch (actionType) {
       case 'HIDE_CONTENT':
         if (targetType === 'POST') {
-          await tx.post.update({ where: { id: targetId }, data: { moderationState: 'UNDER_REVIEW' } })
+          const post = await tx.post.update({
+            where: { id: targetId },
+            data: { moderationState: 'UNDER_REVIEW', version: { increment: 1 } },
+            include: POST_INCLUDE,
+          })
+          await appendPostEvent(tx, post, 'PostModerated')
         } else if (targetType === 'COMMENT') {
           await tx.comment.update({ where: { id: targetId }, data: { status: 'HIDDEN' } })
         }
         break
       case 'REMOVE_CONTENT':
         if (targetType === 'POST') {
-          await tx.post.update({ where: { id: targetId }, data: { moderationState: 'REMOVED', deletedAt: new Date() } })
+          const post = await tx.post.update({
+            where: { id: targetId },
+            data: {
+              moderationState: 'REMOVED',
+              deletedAt: new Date(),
+              version: { increment: 1 },
+            },
+            include: POST_INCLUDE,
+          })
+          await appendPostEvent(tx, post, 'PostModerated')
         } else if (targetType === 'COMMENT') {
           await tx.comment.update({ where: { id: targetId }, data: { status: 'REMOVED', deletedAt: new Date() } })
         }

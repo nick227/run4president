@@ -1,7 +1,7 @@
 import { useRiver } from '@project/sdk'
 import type { RiverItem } from '@/domain/entities/river-item/river-item.model'
 
-export function useRiverQuery(params?: { topicId?: string; partyId?: string; renderKind?: string }) {
+export function useRiverQuery(params?: { topicId?: string; partyId?: string; creatorCampaignId?: string; renderKind?: string; sourceEntityType?: string }) {
   return useRiver(params)
 }
 

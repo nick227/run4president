@@ -1,5 +1,6 @@
 import { db } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
+import { appendRiverDomainEvent } from './DomainEventService'
 
 function toPoll(p: any) {
   return {
@@ -226,17 +227,74 @@ export class PollService {
     if (poll.status !== 'DRAFT') throw { statusCode: 409, message: 'Only a draft poll can be published' }
 
     const nextStatus = poll.startAt && poll.startAt.getTime() > Date.now() ? 'SCHEDULED' : 'ACTIVE'
-    await db.poll.update({ where: { id: pollId }, data: { status: nextStatus, version: { increment: 1 } } })
-    return this.get(pollId)
+    const published = await db.$transaction(async (tx) => {
+      const updated = await tx.poll.update({
+        where: { id: pollId },
+        data: { status: nextStatus, version: { increment: 1 } },
+        include: POLL_INCLUDE,
+      })
+      if (updated.visibility === 'PUBLIC' || updated.visibility === 'AUTHENTICATED') {
+        await appendRiverDomainEvent(tx, {
+          eventType: 'PollPublished',
+          entityType: 'Poll',
+          entityId: updated.id,
+          entityVersion: updated.version,
+          river: {
+            dedupeKey: `poll:${updated.id}:published`,
+            sourceEntityType: 'Poll',
+            creatorType: updated.ownerCampaignId ? 'CAMPAIGN' : 'SYSTEM',
+            creatorCampaignId: updated.ownerCampaignId,
+            partyId: updated.ownerPartyId,
+            publishedAt: new Date().toISOString(),
+            visibility: updated.visibility,
+            renderKind: 'poll_published',
+            renderPayload: {
+              creatorDisplayName: updated.ownerType === 'PLATFORM' ? 'Platform poll' : null,
+              title: updated.purpose ?? 'A new poll is open',
+              excerpt: `${updated.pollQuestions.length} question${updated.pollQuestions.length === 1 ? '' : 's'}`,
+            },
+          },
+        })
+      }
+      return updated
+    })
+    return toPoll(published)
   }
 
   async close(pollId: string) {
-    const result = await db.poll.updateMany({
-      where: { id: pollId, status: { in: ['ACTIVE', 'SCHEDULED'] } },
-      data: { status: 'CLOSED', version: { increment: 1 } },
+    const closed = await db.$transaction(async (tx) => {
+      const result = await tx.poll.updateMany({
+        where: { id: pollId, status: { in: ['ACTIVE', 'SCHEDULED'] } },
+        data: { status: 'CLOSED', version: { increment: 1 } },
+      })
+      if (result.count === 0) throw { statusCode: 409, message: 'Only an active or scheduled poll can be closed' }
+      const updated = await tx.poll.findUniqueOrThrow({ where: { id: pollId }, include: POLL_INCLUDE })
+      if (updated.visibility === 'PUBLIC' || updated.visibility === 'AUTHENTICATED') {
+        await appendRiverDomainEvent(tx, {
+          eventType: 'PollClosed',
+          entityType: 'Poll',
+          entityId: updated.id,
+          entityVersion: updated.version,
+          river: {
+            dedupeKey: `poll:${updated.id}:results`,
+            sourceEntityType: 'Poll',
+            creatorType: updated.ownerCampaignId ? 'CAMPAIGN' : 'SYSTEM',
+            creatorCampaignId: updated.ownerCampaignId,
+            partyId: updated.ownerPartyId,
+            publishedAt: new Date().toISOString(),
+            visibility: updated.visibility,
+            renderKind: 'poll_results',
+            renderPayload: {
+              creatorDisplayName: updated.ownerType === 'PLATFORM' ? 'Platform poll' : null,
+              title: updated.purpose ?? 'Poll results are available',
+              excerpt: 'This poll is now closed.',
+            },
+          },
+        })
+      }
+      return updated
     })
-    if (result.count === 0) throw { statusCode: 409, message: 'Only an active or scheduled poll can be closed' }
-    return this.get(pollId)
+    return toPoll(closed)
   }
 
   async getResults(pollId: string) {

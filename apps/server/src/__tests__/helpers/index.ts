@@ -48,7 +48,10 @@ export function buildTestApp() {
   // the actual cause of "implemented routes return 500 with no clue why"
   // being hard to diagnose: the test harness had no error handler and no
   // logging, so failures surfaced only as a bare status code.
-  const app: FastifyInstance = Fastify({ logger: process.env.TEST_VERBOSE === '1' })
+  const app: FastifyInstance = Fastify({
+    logger: process.env.TEST_VERBOSE === '1',
+    bodyLimit: 40 * 1024 * 1024,
+  })
 
   beforeAll(async () => {
     await app.register(cookie, {

@@ -1,5 +1,6 @@
 import { db } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
+import { appendRiverDomainEvent } from './DomainEventService'
 
 // Domain invariants documented in packages/db/prisma/schema/party.prisma but
 // not expressible in Prisma/Postgres DDL yet (no partial unique index —
@@ -76,6 +77,27 @@ export class PartyService {
       })
       await tx.partyMembership.create({
         data: { partyId: created.id, userId, role: 'LEADER', status: 'ACTIVE' },
+      })
+      await appendRiverDomainEvent(tx, {
+        eventType: 'PartyCreated',
+        entityType: 'Party',
+        entityId: created.id,
+        entityVersion: created.version,
+        river: {
+          dedupeKey: `party:${created.id}:created`,
+          sourceEntityType: 'Party',
+          creatorType: 'SYSTEM',
+          partyId: created.id,
+          publishedAt: created.createdAt.toISOString(),
+          visibility: 'PUBLIC',
+          renderKind: 'party_created',
+          renderPayload: {
+            creatorDisplayName: created.name,
+            partyName: created.name,
+            title: `${created.name} was formed`,
+            excerpt: created.platformStatement,
+          },
+        },
       })
       return created
     })

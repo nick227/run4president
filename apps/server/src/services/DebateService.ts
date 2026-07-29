@@ -1,5 +1,6 @@
 import { db } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
+import { appendRiverDomainEvent } from './DomainEventService'
 
 function toChallenge(c: any) {
   return {
@@ -275,11 +276,40 @@ export class DebateService {
 
   async startDebate(debateId: string, campaignId: string | null | undefined) {
     await this._requireConfirmedParticipant(debateId, campaignId)
-    const result = await db.debate.updateMany({
-      where: { id: debateId, status: 'SCHEDULED' },
-      data: { status: 'LIVE', version: { increment: 1 } },
+    await db.$transaction(async (tx) => {
+      const result = await tx.debate.updateMany({
+        where: { id: debateId, status: 'SCHEDULED' },
+        data: { status: 'LIVE', version: { increment: 1 } },
+      })
+      if (result.count === 0) throw { statusCode: 409, message: 'Only a scheduled debate can be started' }
+      const debate = await tx.debate.findUniqueOrThrow({
+        where: { id: debateId },
+        include: { participants: { include: { campaign: true } } },
+      })
+      await appendRiverDomainEvent(tx, {
+        eventType: 'DebateStarted',
+        entityType: 'Debate',
+        entityId: debate.id,
+        entityVersion: debate.version,
+        river: {
+          dedupeKey: `debate:${debate.id}:live`,
+          sourceEntityType: 'Debate',
+          creatorType: 'SYSTEM',
+          publishedAt: new Date().toISOString(),
+          visibility: 'PUBLIC',
+          renderKind: 'debate_live',
+          renderPayload: {
+            creatorDisplayName: 'Live debate',
+            title: 'A debate is now live',
+            participants: debate.participants.map((participant) => ({
+              campaignId: participant.campaignId,
+              publicName: participant.campaign.publicName,
+            })),
+          },
+          topicIds: debate.topicId ? [debate.topicId] : [],
+        },
+      })
     })
-    if (result.count === 0) throw { statusCode: 409, message: 'Only a scheduled debate can be started' }
     return this.getDebate(debateId)
   }
 
@@ -299,11 +329,40 @@ export class DebateService {
     if (role !== 'ADMIN' && role !== 'MODERATOR') {
       await this._requireConfirmedParticipant(debateId, campaignId)
     }
-    const result = await db.debate.updateMany({
-      where: { id: debateId, status: { in: ['LIVE', 'INTERRUPTED'] } },
-      data: { status: 'COMPLETED', version: { increment: 1 } },
+    await db.$transaction(async (tx) => {
+      const result = await tx.debate.updateMany({
+        where: { id: debateId, status: { in: ['LIVE', 'INTERRUPTED'] } },
+        data: { status: 'COMPLETED', version: { increment: 1 } },
+      })
+      if (result.count === 0) throw { statusCode: 409, message: 'Only a live or interrupted debate can be completed' }
+      const debate = await tx.debate.findUniqueOrThrow({
+        where: { id: debateId },
+        include: { participants: { include: { campaign: true } } },
+      })
+      await appendRiverDomainEvent(tx, {
+        eventType: 'DebateCompleted',
+        entityType: 'Debate',
+        entityId: debate.id,
+        entityVersion: debate.version,
+        river: {
+          dedupeKey: `debate:${debate.id}:archive`,
+          sourceEntityType: 'Debate',
+          creatorType: 'SYSTEM',
+          publishedAt: new Date().toISOString(),
+          visibility: 'PUBLIC',
+          renderKind: 'debate_archived',
+          renderPayload: {
+            creatorDisplayName: 'Debate archive',
+            title: 'A debate has concluded',
+            participants: debate.participants.map((participant) => ({
+              campaignId: participant.campaignId,
+              publicName: participant.campaign.publicName,
+            })),
+          },
+          topicIds: debate.topicId ? [debate.topicId] : [],
+        },
+      })
     })
-    if (result.count === 0) throw { statusCode: 409, message: 'Only a live or interrupted debate can be completed' }
     return this.getDebate(debateId)
   }
 

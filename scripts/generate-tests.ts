@@ -33,6 +33,9 @@ mkdirSync(outDir, { recursive: true })
 // time with zero maintenance here.
 const stubsPath = resolve(__dirname, '../apps/server/src/handlers/stubs.ts')
 const stubIds = new Set<string>()
+// These implemented reads have a valid success case without any domain
+// fixtures. Keep their positive contract coverage active on regeneration.
+const fixtureFreeSuccessIds = new Set(['getRiver'])
 if (existsSync(stubsPath)) {
   const stubsSrc = readFileSync(stubsPath, 'utf-8')
   for (const m of stubsSrc.matchAll(/^export const (\w+) = notImplemented/gm)) {
@@ -156,7 +159,19 @@ for (const [path, pathItem] of Object.entries<any>(spec.paths ?? {})) {
     expect(res.json().code).toBe('TEMPORARILY_UNAVAILABLE')
   })
 `
-      : `
+      : fixtureFreeSuccessIds.has(op.operationId)
+        ? `
+  it('${method.toUpperCase()} ${path}', async () => {
+    const res = await app.inject({
+      method: '${method.toUpperCase()}',
+      url: '${url}',
+      ${headerLine}${payloadLine}
+    })
+    expect(res.statusCode).toBe(${successStatus})
+    await validateResponse('${op.operationId}', ${successStatus}, res.json())
+  })
+`
+        : `
   // Skipped: needs real domain fixtures this generator can't infer (a
   // campaign, a poll, party membership, etc). Seed them, remove .skip,
   // and this becomes a real contract test — see src/__tests__/integration/

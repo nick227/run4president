@@ -399,6 +399,28 @@ export interface paths {
         get: operations["getMedia"];
         put?: never;
         post?: never;
+        /** Remove media. */
+        delete: operations["removeMedia"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get media content. */
+        get: operations["getMediaContent"];
+        /**
+         * Upload media content.
+         * @description Database-backed MVP upload target. Object-storage adapters may replace this endpoint without changing Media IDs.
+         */
+        put: operations["uploadMediaContent"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1182,6 +1204,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/debates/{debateId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send debate message.
+         * @description Only confirmed participants can send messages while the debate is LIVE.
+         */
+        post: operations["sendDebateMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations": {
         parameters: {
             query?: never;
@@ -1756,6 +1798,7 @@ export interface components {
             kind: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "POLL_SHARE" | "DEBATE_ANNOUNCEMENT" | "PARTY_UPDATE" | "MILESTONE";
             /** @enum {string} */
             visibility: "PUBLIC" | "AUTHENTICATED" | "PARTY_MEMBERS" | "CONVERSATION_PARTICIPANTS" | "MODERATORS" | "ADMINISTRATORS" | "SYSTEM_ONLY";
+            version: number;
             mediaIds?: string[];
             topicIds?: string[];
             /** Format: date-time */
@@ -1779,9 +1822,13 @@ export interface components {
             topicIds?: string[];
         };
         UpdatePostInput: {
+            version: number;
             body?: string;
             /** @enum {string} */
             visibility?: "PUBLIC" | "AUTHENTICATED" | "PARTY_MEMBERS" | "CONVERSATION_PARTICIPANTS" | "MODERATORS" | "ADMINISTRATORS" | "SYSTEM_ONLY";
+            /** @enum {string} */
+            kind?: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "POLL_SHARE" | "PARTY_UPDATE";
+            mediaIds?: string[];
         };
         Media: {
             id: string;
@@ -1789,6 +1836,10 @@ export interface components {
             kind: "IMAGE" | "AUDIO" | "VIDEO" | "FILE";
             /** @enum {string} */
             status: "UPLOADING" | "PROCESSING" | "READY" | "FAILED" | "REMOVED";
+            originalFilename?: string | null;
+            contentType?: string | null;
+            sizeBytes?: number | null;
+            failureReason?: string | null;
             url?: string | null;
             thumbnailUrl?: string | null;
             durationSeconds?: number | null;
@@ -1816,6 +1867,15 @@ export interface components {
             headers?: {
                 [key: string]: string;
             };
+        };
+        UploadMediaContentInput: {
+            contentBase64: string;
+            contentType: string;
+        };
+        CompleteMediaUploadInput: {
+            width?: number;
+            height?: number;
+            durationSeconds?: number;
         };
         Topic: {
             id: string;
@@ -3167,7 +3227,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    completeMediaUpload: {
+    removeMedia: {
         parameters: {
             query?: never;
             header?: never;
@@ -3177,6 +3237,90 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Media removed and attached post projections refreshed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Media"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMediaContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Durable media bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    uploadMediaContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadMediaContentInput"];
+            };
+        };
+        responses: {
+            /** @description Content durably stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Media"];
+                    };
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    completeMediaUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CompleteMediaUploadInput"];
+            };
+        };
         responses: {
             /** @description Accepted for processing */
             200: {
@@ -3189,6 +3333,8 @@ export interface operations {
                     };
                 };
             };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };
     };
@@ -4534,6 +4680,35 @@ export interface operations {
             400: components["responses"]["ValidationFailed"];
         };
     };
+    sendDebateMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendMessageInput"];
+            };
+        };
+        responses: {
+            /** @description Message accepted */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Message"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
     listConversations: {
         parameters: {
             query?: {
@@ -5178,7 +5353,9 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 topicId?: string;
                 partyId?: string;
+                creatorCampaignId?: string;
                 renderKind?: string;
+                sourceEntityType?: string;
             };
             header?: never;
             path?: never;

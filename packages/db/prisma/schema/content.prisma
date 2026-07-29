@@ -74,29 +74,50 @@ model Topic {
 }
 
 model Media {
-  id              String          @id @default(cuid())
-  ownerId         String
-  kind            MediaKind
-  status          MediaStatus     @default(UPLOADING)
-  url             String?
-  thumbnailUrl    String?
-  durationSeconds Int?
-  width           Int?
-  height          Int?
-  captionsUrl     String?
-  transcriptUrl   String?
-  moderationState ModerationState @default(CLEAN)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  id               String          @id @default(cuid())
+  ownerId          String
+  kind             MediaKind
+  status           MediaStatus     @default(UPLOADING)
+  originalFilename String?
+  contentType      String?
+  sizeBytes        Int?
+  failureReason    String?         @db.Text
+  url              String?
+  thumbnailUrl     String?
+  durationSeconds  Int?
+  width            Int?
+  height           Int?
+  captionsUrl      String?
+  transcriptUrl    String?
+  moderationState  ModerationState @default(CLEAN)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
-  owner                  User        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  owner                  User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  object                 MediaObject?
   postMedia              PostMedia[]
   messageAttachments     Message[]
-  portraitForCampaigns   Campaign[]  @relation("CampaignPortraitMedia")
-  introVideoForCampaigns Campaign[]  @relation("CampaignIntroVideoMedia")
+  portraitForCampaigns   Campaign[]   @relation("CampaignPortraitMedia")
+  introVideoForCampaigns Campaign[]   @relation("CampaignIntroVideoMedia")
 
   @@index([ownerId])
   @@index([status])
+}
+
+// Database-backed MVP storage adapter. Keeping bytes in a separate 1:1
+// table prevents ordinary Media/Post/River queries from hydrating large
+// payloads. The adapter can later move this object to S3-compatible storage
+// without changing Media IDs or post/outbox contracts.
+model MediaObject {
+  id             String   @id @default(cuid())
+  mediaId        String   @unique
+  contentBytes   Bytes
+  checksumSha256 String
+  sizeBytes      Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
 }
 
 model Post {
@@ -106,6 +127,9 @@ model Post {
   body            String?         @db.Text
   kind            PostKind
   visibility      Visibility      @default(PUBLIC)
+  // Aggregate version carried by every post domain event. Projection
+  // consumers use it to reject duplicate and out-of-order delivery.
+  version         Int             @default(1)
   editedAt        DateTime?
   moderationState ModerationState @default(CLEAN)
   createdAt       DateTime        @default(now())
