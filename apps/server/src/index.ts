@@ -17,8 +17,9 @@ import { resolve } from 'path'
 import * as handlers from './handlers'
 import * as security from './plugins/security'
 import { RiverWorker } from './workers/RiverWorker'
+import { registerPreviewRoutes, registerSpaStatic } from './preview/registerPreview'
 
-// Base64 expands media payloads by ~33%; 40 MB safely accommodates the
+// Base64 expands media payloads by ~33%; 40 MB loosely accommodates the
 // current 25 MB video policy without allowing unbounded JSON bodies.
 const server = Fastify({ logger: true, bodyLimit: 40 * 1024 * 1024 })
 
@@ -37,6 +38,12 @@ async function main() {
   // cookies — must register before glue so request.cookies is populated
   await server.register(cookie)
 
+  // Route-aware Open Graph / Twitter Card injection for SPA document loads
+  // and link-preview crawlers. Must register before openapi-glue so the
+  // onRequest hook is installed; overlapping paths (/campaigns/:id) stay
+  // JSON for API clients via shouldServeSpaHtml().
+  await registerPreviewRoutes(server)
+
   // live swagger UI at /docs in dev
   await server.register(swagger, { openapi: spec })
   await server.register(swaggerUi, { routePrefix: '/docs' })
@@ -47,11 +54,6 @@ async function main() {
       return reply.status(400).send({ error: 'Validation failed', details: error.validation })
     }
     if (error.statusCode) {
-      // Services throw { statusCode, message, code? } for expected
-      // failures — code (if present) maps to the stable machine codes in
-      // ErrorResponse.code (10_API_EVENT_AND_DATA_CONTRACTS.md "Error
-      // contract"). Never leak internal risk/moderation reasoning here —
-      // services must already have reduced it to one of the enum codes.
       const body: { error: string; code?: string } = { error: error.message }
       if ((error as any).code) body.code = (error as any).code
       return reply.status(error.statusCode).send(body)
@@ -77,14 +79,14 @@ async function main() {
   // health check — not in spec, always public
   server.get('/health', async () => ({ status: 'ok' }))
 
+  // Same-origin SPA hosting (optional): WEB_DIST=/path/to/apps/web/dist
+  await registerSpaStatic(server)
+
   await server.listen({
     port: Number(process.env.PORT ?? 3001),
     host: '0.0.0.0',
   })
 
-  // The no-broker MVP runs the durable River consumer in-process. A
-  // separate worker process can use the same RiverWorker once deployment
-  // topology requires independent scaling.
   new RiverWorker().startPolling()
 }
 
