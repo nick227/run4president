@@ -11,13 +11,18 @@ import {
 } from '@/application/commands/candidate.commands'
 import { useCurrentUserQuery } from '@/application/queries/auth.queries'
 import { useCandidateQuery } from '@/application/queries/candidate.queries'
-import type { CreateCandidateInput } from '@/domain/entities/candidate/candidate.schema'
+import {
+  publicNameFromHandle,
+  type CreateCandidateInput,
+} from '@/domain/entities/candidate/candidate.schema'
 import { Input } from '@/presentation/ui/forms/Input'
 import { Textarea } from '@/presentation/ui/forms/Textarea'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { PoliticalDirectionStep } from '@/presentation/capabilities/political-direction-step/PoliticalDirectionStep'
 import { toast } from 'sonner'
 import { ApiError } from '@project/sdk'
+
+const IDENTITY_FORM_ID = 'campaign-identity'
 
 export function CampaignHomeComposition() {
   const navigate = useNavigate()
@@ -42,6 +47,7 @@ export function CampaignHomeComposition() {
   const updateCampaign = useUpdateCandidateCommand(activeId)
   const launchCampaign = useLaunchCandidateCommand(activeId)
   const version = draftVersion ?? existing.data?.data?.version ?? 1
+  const needsIdentityForm = !activeId
 
   useEffect(() => {
     if (hydrated || !existing.data?.data) return
@@ -57,7 +63,6 @@ export function CampaignHomeComposition() {
   }, [existing.data?.data, hydrated])
 
   const createConfig = buildCreateCandidateFormConfig()
-  const identityReady = Boolean(activeId)
   const statementReady = statementPersisted || statement.trim().length > 0
 
   async function persistStatement(): Promise<boolean> {
@@ -81,23 +86,23 @@ export function CampaignHomeComposition() {
   }
 
   const flowConfig = buildLaunchFlowConfig({
-    identityReady,
+    // Identity Continue is always available — form validation gates create; draft advances.
+    identityReady: true,
     statementReady,
     directionReady,
-    identityStep: activeId ? (
-      <p className="text-sm text-muted-foreground">
-        Campaign draft ready
-        {existing.data?.data ? ` (@${existing.data.data.handle})` : ''}.
-      </p>
-    ) : (
+    identityStep: needsIdentityForm ? (
       <FormSurface<CreateCandidateInput>
         config={{ ...createConfig, title: undefined }}
+        formId={IDENTITY_FORM_ID}
+        hideSubmit
         isLoading={createCampaign.isPending}
         onSubmit={async (data) => {
           try {
+            const publicName =
+              data.publicName?.trim() || publicNameFromHandle(data.handle)
             const result = await createCampaign.mutateAsync({
               handle: data.handle,
-              publicName: data.publicName,
+              publicName,
               ...(data.location ? { location: data.location } : {}),
             })
             const id = result.data?.id
@@ -111,6 +116,11 @@ export function CampaignHomeComposition() {
           }
         }}
       />
+    ) : (
+      <p className="text-sm text-muted-foreground">
+        Campaign draft ready
+        {existing.data?.data ? ` (@${existing.data.data.handle})` : ''}.
+      </p>
     ),
     statementStep: (
       <div className="space-y-3">
@@ -160,7 +170,10 @@ export function CampaignHomeComposition() {
     <FlowSurface
       config={flowConfig}
       currentStepId={stepId}
-      isSubmitting={launchCampaign.isPending || isSavingStatement}
+      continueFormId={stepId === 'identity' && needsIdentityForm ? IDENTITY_FORM_ID : undefined}
+      isSubmitting={
+        launchCampaign.isPending || isSavingStatement || createCampaign.isPending
+      }
       onBack={() => {
         if (currentIndex > 0) setStepId(steps[currentIndex - 1]!.id)
       }}

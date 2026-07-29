@@ -18,7 +18,7 @@ export function buildLaunchFlowConfig(opts: {
       {
         id: 'identity',
         title: 'Identity',
-        description: 'Confirm handle and public name.',
+        description: 'Pick a unique @handle. Display name is optional.',
         content: opts.identityStep,
         canContinue: opts.identityReady,
       },

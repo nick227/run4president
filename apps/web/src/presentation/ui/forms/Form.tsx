@@ -34,6 +34,10 @@ interface FormProps<T extends FieldValues> {
   schema: ZodType<T>
   onSubmit: (data: T) => Promise<void> | void
   submitLabel?: string
+  /** When set, Continue (or other external) buttons can submit via `form={id}`. */
+  id?: string
+  /** Hide the built-in submit button — used when a Flow owns the primary action. */
+  hideSubmit?: boolean
   defaultValues?: DefaultValues<T>
   isLoading?: boolean
   className?: string
@@ -45,6 +49,8 @@ export function Form<T extends FieldValues>({
   schema,
   onSubmit,
   submitLabel = 'Submit',
+  id,
+  hideSubmit = false,
   defaultValues,
   isLoading = false,
   className,
@@ -78,6 +84,7 @@ export function Form<T extends FieldValues>({
 
   return (
     <form
+      id={id}
       onSubmit={handleSubmit((data) => onSubmit(normalizeSubmitData(data)))}
       className={cn('flex flex-col gap-6', className)}
     >
@@ -139,9 +146,11 @@ export function Form<T extends FieldValues>({
         </div>
       ))}
 
-      <Button type="submit" size="lg" loading={isSubmitting || isLoading} className="primary-action">
-        {submitLabel}
-      </Button>
+      {hideSubmit ? null : (
+        <Button type="submit" size="lg" loading={isSubmitting || isLoading} className="primary-action">
+          {submitLabel}
+        </Button>
+      )}
     </form>
   )
 }

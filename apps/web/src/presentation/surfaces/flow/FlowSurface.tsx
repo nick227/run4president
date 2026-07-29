@@ -10,6 +10,7 @@ export function FlowSurface({
   onContinue,
   onComplete,
   isSubmitting,
+  continueFormId,
 }: FlowSurfaceProps) {
   const index = config.steps.findIndex((step) => step.id === currentStepId)
   const step = config.steps[index]
@@ -52,6 +53,17 @@ export function FlowSurface({
             onClick={onComplete ?? onContinue}
           >
             {config.completeLabel ?? 'Finish'}
+          </Button>
+        ) : continueFormId ? (
+          <Button
+            type="submit"
+            form={continueFormId}
+            size="lg"
+            className="primary-action flex-1"
+            loading={isSubmitting}
+            disabled={!canContinue || isSubmitting}
+          >
+            Continue
           </Button>
         ) : (
           <Button

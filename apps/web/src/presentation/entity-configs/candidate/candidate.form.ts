@@ -8,16 +8,38 @@ export function buildCreateCandidateFormConfig(): FormConfig<CreateCandidateInpu
   return {
     mode: 'create',
     title: 'Create campaign',
-    description: 'Choose a handle and public name to open headquarters.',
-    submitLabel: 'Create campaign',
+    description: 'Choose a unique handle to open headquarters.',
+    submitLabel: 'Continue',
     schema: createCandidateSchema,
     sections: [
       {
         id: 'identity',
+        description:
+          'Handle is your unique @address (urls and mentions). Display name is what voters see — leave blank to use your handle.',
         fields: [
-          { name: 'handle', label: 'Handle', type: 'text', required: true, voice: false },
-          { name: 'publicName', label: 'Public name', type: 'text', required: true, voice: true },
-          { name: 'location', label: 'Location', type: 'text', required: false, voice: false },
+          {
+            name: 'handle',
+            label: 'Handle',
+            type: 'text',
+            required: true,
+            voice: false,
+            placeholder: 'your-name',
+          },
+          {
+            name: 'publicName',
+            label: 'Display name',
+            type: 'text',
+            required: false,
+            voice: true,
+            placeholder: 'Optional — defaults to your handle',
+          },
+          {
+            name: 'location',
+            label: 'Location',
+            type: 'text',
+            required: false,
+            voice: false,
+          },
         ],
       },
     ],

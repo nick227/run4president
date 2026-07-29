@@ -7,6 +7,8 @@ export function FormSurface<T extends FieldValues>({
   onSubmit,
   isLoading,
   footer,
+  formId,
+  hideSubmit,
 }: FormSurfaceProps<T>) {
   return (
     <div className="space-y-4">
@@ -14,6 +16,8 @@ export function FormSurface<T extends FieldValues>({
       {config.description ? <p className="text-sm text-muted-foreground">{config.description}</p> : null}
 
       <Form<T>
+        id={formId}
+        hideSubmit={hideSubmit}
         sections={config.sections}
         schema={config.schema}
         onSubmit={onSubmit}

@@ -34,4 +34,8 @@ export type FormSurfaceProps<T extends FieldValues> = {
   onSubmit: (data: T) => Promise<void> | void
   isLoading?: boolean
   footer?: ReactNode
+  /** Associates an external submit control via HTML `form={id}`. */
+  formId?: string
+  /** Hide Form's own submit — Flow Continue owns the action. */
+  hideSubmit?: boolean
 }

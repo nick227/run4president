@@ -24,4 +24,6 @@ export type FlowSurfaceProps = {
   onContinue: () => void | Promise<void>
   onComplete?: () => void | Promise<void>
   isSubmitting?: boolean
+  /** When set, Continue is a submit control for that form id (no early bail-out button). */
+  continueFormId?: string
 }
