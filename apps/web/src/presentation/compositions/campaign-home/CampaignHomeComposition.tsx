@@ -5,9 +5,17 @@ import { FormSurface } from '@/presentation/surfaces/form/FormSurface'
 import { buildLaunchCampaignFormConfig } from '@/presentation/entity-configs/candidate/candidate.form'
 import { useCurrentUserQuery } from '@/application/queries/auth.queries'
 import { useCandidateQuery } from '@/application/queries/candidate.queries'
+import {
+  useRemoveMediaCommand,
+  useUploadMediaCommand,
+} from '@/application/commands/media.commands'
 import type { LaunchCampaignFormInput } from '@/domain/entities/candidate/candidate.schema'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { PoliticalDirectionStep } from '@/presentation/capabilities/political-direction-step/PoliticalDirectionStep'
+import {
+  imageDimensions,
+  PortraitUploadField,
+} from '@/presentation/capabilities/portrait-upload/PortraitUploadField'
 import { ApiError, getApiClient, throwApiError } from '@project/sdk'
 import { toast } from 'sonner'
 
@@ -17,13 +25,18 @@ export function CampaignHomeComposition() {
   const me = useCurrentUserQuery()
   const campaignId = me.data?.data?.campaignId ?? null
   const existing = useCandidateQuery(campaignId ?? '')
+  const uploadMedia = useUploadMediaCommand()
+  const removeMedia = useRemoveMediaCommand()
 
   const [hydrated, setHydrated] = useState(false)
   const [defaults, setDefaults] = useState<Partial<LaunchCampaignFormInput>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [portraitFile, setPortraitFile] = useState<File | null>(null)
+  const [clearPortrait, setClearPortrait] = useState(false)
 
   const draftId = campaignId ?? existing.data?.data?.id ?? null
   const draftVersion = existing.data?.data?.version ?? 1
+  const existingPortraitUrl = existing.data?.data?.portraitMediaUrl ?? null
 
   useEffect(() => {
     if (hydrated || !existing.data?.data) return
@@ -46,6 +59,7 @@ export function CampaignHomeComposition() {
   async function onSubmit(data: LaunchCampaignFormInput) {
     setIsSubmitting(true)
     const client = getApiClient()
+    let uploadedPortraitId: string | null = null
     try {
       let id = draftId
       let version = draftVersion
@@ -64,6 +78,18 @@ export function CampaignHomeComposition() {
         await queryClient.invalidateQueries({ queryKey: ['me'] })
       }
 
+      if (portraitFile) {
+        const dimensions = await imageDimensions(portraitFile)
+        const uploaded = await uploadMedia.mutateAsync({
+          kind: 'IMAGE',
+          filename: portraitFile.name,
+          blob: portraitFile,
+          ...dimensions,
+        })
+        uploadedPortraitId = uploaded.data?.id ?? null
+        if (!uploadedPortraitId) throw new Error('Portrait upload did not complete')
+      }
+
       const { data: updated, error: updateError, response: updateRes } = await client.PATCH(
         '/campaigns/{campaignId}',
         {
@@ -74,6 +100,11 @@ export function CampaignHomeComposition() {
             location: data.location || undefined,
             slogan: data.slogan || undefined,
             statement: data.statement || undefined,
+            ...(uploadedPortraitId
+              ? { portraitMediaId: uploadedPortraitId }
+              : clearPortrait
+                ? { portraitMediaId: null }
+                : {}),
           },
         },
       )
@@ -91,13 +122,13 @@ export function CampaignHomeComposition() {
       toast.success('Campaign launched')
       navigate(`/campaigns/${id}`)
     } catch (err) {
+      if (uploadedPortraitId) await removeMedia.mutateAsync(uploadedPortraitId).catch(() => undefined)
       toast.error(err instanceof ApiError ? err.message : 'Could not create campaign')
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  // Wait for draft hydration so the name field is editable with real values.
   if (campaignId && !hydrated && existing.isLoading) {
     return <p className="text-sm text-muted-foreground">Loading your draft…</p>
   }
@@ -110,6 +141,19 @@ export function CampaignHomeComposition() {
       onSubmit={onSubmit}
       footer={
         <div className="space-y-8 pt-2">
+          <PortraitUploadField
+            existingUrl={existingPortraitUrl}
+            name={defaults.publicName}
+            disabled={isSubmitting}
+            onFileChange={(file) => {
+              setPortraitFile(file)
+              if (file) setClearPortrait(false)
+            }}
+            onClearExisting={() => {
+              setPortraitFile(null)
+              setClearPortrait(true)
+            }}
+          />
           <section className="space-y-3">
             <h2 className="text-sm font-medium">Political direction</h2>
             <PoliticalDirectionStep />
