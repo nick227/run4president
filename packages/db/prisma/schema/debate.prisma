@@ -1,0 +1,129 @@
+// Challenge -> Debate handoff (07_REALTIME_RIVER_MESSAGING_AND_DEBATES.md
+// "Debate formation"). Scheduled/Live/Archived are all the same Debate row
+// moving through `status` — not separate tables.
+
+enum DebateFormat {
+  ONE_ON_ONE
+  GROUP
+}
+
+enum ChallengeStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  DECLINED
+  COUNTERED
+  EXPIRED
+  WITHDRAWN
+  CONVERTED
+}
+
+enum InviteeStatus {
+  INVITED
+  ACCEPTED
+  DECLINED
+}
+
+enum DebateStatus {
+  SCHEDULED
+  LIVE
+  INTERRUPTED
+  COMPLETED
+  ARCHIVED
+  CANCELED
+}
+
+enum ParticipantStatus {
+  INVITED
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+  REMOVED
+  REPLACEMENT_PENDING
+  CONFIRMED
+}
+
+model DebateChallenge {
+  id                  String          @id @default(cuid())
+  initiatorCampaignId String
+  topicId             String?
+  format              DebateFormat    @default(ONE_ON_ONE)
+  // Idempotency key for the "send challenge" command.
+  requestId           String?         @unique
+  proposedAt          DateTime?
+  expiresAt           DateTime?
+  status              ChallengeStatus @default(DRAFT)
+  // Optimistic concurrency — accept/decline/counter can race.
+  version             Int             @default(1)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  initiator Campaign                 @relation("ChallengeInitiator", fields: [initiatorCampaignId], references: [id], onDelete: Restrict)
+  topic     Topic?                   @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  invitees  DebateChallengeInvitee[]
+  debate    Debate?
+
+  @@index([status])
+  @@index([initiatorCampaignId])
+}
+
+model DebateChallengeInvitee {
+  id          String        @id @default(cuid())
+  challengeId String
+  campaignId  String
+  status      InviteeStatus @default(INVITED)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  challenge DebateChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  campaign  Campaign        @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@unique([challengeId, campaignId])
+}
+
+model Debate {
+  id              String       @id @default(cuid())
+  challengeId     String?      @unique
+  topicId         String?
+  // Owning FK to the shared chat channel — see messaging.prisma
+  // MessageChannel for why DM and debate chat share one Message table.
+  channelId       String?      @unique
+  format          DebateFormat @default(ONE_ON_ONE)
+  minParticipants Int          @default(2)
+  maxParticipants Int          @default(2)
+  startAt         DateTime
+  lockAt          DateTime?
+  status          DebateStatus @default(SCHEDULED)
+  rulesJson       Json?
+  // Optimistic concurrency — server-authoritative start/pause/end transitions
+  // must not race against each other.
+  version         Int          @default(1)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  challenge     DebateChallenge?    @relation(fields: [challengeId], references: [id], onDelete: SetNull)
+  topic         Topic?              @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  channel       MessageChannel?     @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  participants  DebateParticipant[]
+  // Audience-vote polls associated with this debate — not CandidateVotes,
+  // per 06 doc "Debate audience voting".
+  audiencePolls Poll[]
+
+  @@index([status, startAt])
+}
+
+model DebateParticipant {
+  id         String            @id @default(cuid())
+  debateId   String
+  campaignId String
+  status     ParticipantStatus @default(INVITED)
+  joinedAt   DateTime?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  debate   Debate   @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@unique([debateId, campaignId])
+  @@index([campaignId])
+}

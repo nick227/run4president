@@ -1,0 +1,79 @@
+// One Comment model reused polymorphically across posts, candidates, polls,
+// parties, media and archived debates (05_DOMAIN_MODEL.md). subjectType is
+// deliberately a plain string, not an FK — a real relation would force one
+// physical parent table across five unrelated entities.
+
+enum CommentSubjectType {
+  POST
+  CAMPAIGN
+  POLL
+  PARTY
+  MEDIA
+  DEBATE_ARCHIVE
+}
+
+enum CommentStatus {
+  VISIBLE
+  HIDDEN
+  REMOVED
+}
+
+enum FollowTargetType {
+  CAMPAIGN
+  PARTY
+  TOPIC
+  POLL
+  DEBATE
+}
+
+model Comment {
+  id          String             @id @default(cuid())
+  subjectType CommentSubjectType
+  subjectId   String
+  authorId    String
+  parentId    String?
+  body        String             @db.Text
+  status      CommentStatus      @default(VISIBLE)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  deletedAt   DateTime?
+
+  author  User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Restrict)
+  replies Comment[] @relation("CommentReplies")
+
+  @@index([subjectType, subjectId, createdAt])
+  @@index([parentId])
+  @@index([authorId])
+}
+
+// One-touch reaction/compact response — separate from Comment and from
+// CandidateVote/PollAnswer (distinct scope, per 06 doc "Vote scopes").
+// Hard-deleted on toggle-off; not politically material history like a vote.
+model Response {
+  id          String   @id @default(cuid())
+  subjectType String
+  subjectId   String
+  authorId    String
+  kind        String
+  createdAt   DateTime @default(now())
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectType, subjectId, authorId, kind])
+  @@index([subjectType, subjectId])
+}
+
+// Hard-deleted on unfollow — a social graph edge, not civic record history.
+model Follow {
+  id         String           @id @default(cuid())
+  followerId String
+  targetType FollowTargetType
+  targetId   String
+  createdAt  DateTime         @default(now())
+
+  follower User @relation(fields: [followerId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, targetType, targetId])
+  @@index([targetType, targetId])
+}

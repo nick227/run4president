@@ -1,0 +1,14 @@
+// Base config only. Every other file in this directory is merged into one
+// schema at generate/validate time (Prisma multi-file schema, GA since 6.7).
+// Split by bounded context so no single file grows unreadable — see CLAUDE.md
+// "Deviation from default" for why this departs from the factory's single
+// schema.prisma default.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}

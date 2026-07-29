@@ -1,0 +1,16 @@
+Cursor:
+  in: query
+  name: cursor
+  schema: { type: string }
+  description: Opaque cursor returned by the previous page's meta.nextCursor.
+
+Limit:
+  in: query
+  name: limit
+  schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+SearchQuery:
+  in: query
+  name: q
+  schema: { type: string, minLength: 1, maxLength: 200 }
+  description: Simple text search within this resource.

@@ -1,0 +1,73 @@
+collection:
+  get:
+    operationId: listCampaignEndorsements
+    summary: List campaign endorsements.
+    security: []
+    tags: [endorsements]
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+    responses:
+      '200':
+        description: Endorsements received, active and revoked
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Endorsement' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+  post:
+    operationId: createEndorsement
+    summary: Create endorsement.
+    tags: [endorsements]
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateEndorsementInput' }
+    responses:
+      '201':
+        description: Endorsement recorded
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Endorsement' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+byId:
+  delete:
+    operationId: revokeEndorsement
+    summary: Revoke endorsement.
+    tags: [endorsements]
+    description: Sets revokedAt — the endorsement row persists (05_DOMAIN_MODEL.md "Deletion and historical integrity").
+    parameters:
+      - in: path
+        name: endorsementId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Revoked
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Endorsement' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }

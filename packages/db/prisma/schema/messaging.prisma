@@ -1,0 +1,116 @@
+// Direct messaging + debate participant chat share one Message table hung
+// off a real MessageChannel parent, so ordering/sequence logic is identical
+// for both per 07_REALTIME_RIVER_MESSAGING_AND_DEBATES.md "Message ordering
+// and durability" — and so messages can never reference an invalid or
+// wrong-type channel (a bare (channelType, channelId) pair could).
+//
+// nextSequence must be incremented atomically by the command that accepts a
+// message (`UPDATE ... SET nextSequence = nextSequence + 1 RETURNING
+// nextSequence` in the same transaction as the Message insert) — never
+// computed by reading-then-writing from application code.
+
+enum ChannelType {
+  CONVERSATION
+  DEBATE
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  REMOVED
+}
+
+// Participant-level request lifecycle — a single Conversation-level status
+// is ambiguous once group conversations exist (one party may accept while
+// another is still pending).
+enum ParticipantRequestState {
+  INVITER
+  INVITED
+  ACCEPTED
+  DECLINED
+  BLOCKED
+  LEFT
+  REMOVED
+}
+
+model MessageChannel {
+  id           String      @id @default(cuid())
+  type         ChannelType
+  nextSequence BigInt      @default(1)
+  createdAt    DateTime    @default(now())
+
+  conversation Conversation?
+  debate       Debate?
+  messages     Message[]
+}
+
+model Conversation {
+  id        String   @id @default(cuid())
+  channelId String   @unique
+  isGroup   Boolean  @default(false)
+  // Deterministic key from the two participants' user IDs, sorted, e.g.
+  // "userA:userB" — set only for non-group conversations. Enforces one
+  // canonical DM thread between any pair of users; a join table alone
+  // cannot guarantee that.
+  directKey String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  channel      MessageChannel            @relation(fields: [channelId], references: [id], onDelete: Restrict)
+  participants ConversationParticipant[]
+
+  @@index([isGroup])
+}
+
+model ConversationParticipant {
+  id               String                  @id @default(cuid())
+  conversationId   String
+  userId           String
+  requestState     ParticipantRequestState @default(INVITED)
+  joinedAt         DateTime                @default(now())
+  leftAt           DateTime?
+  // Cursor into the channel's sequence space — replaces a message-row FK
+  // (lastReadMessageId) so "unread count" is a single indexed range query
+  // against Message.sequence rather than a join through a nullable pointer.
+  lastReadSequence BigInt                  @default(0)
+  // Denormalized cache maintained on message receipt — not authoritative;
+  // recomputable from lastReadSequence vs. the channel's message rows.
+  unreadCount      Int                     @default(0)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+// Client assigns clientId for optimistic send; server assigns id + sequence
+// on acknowledgement. sequence is per-channel monotonic (from
+// MessageChannel.nextSequence) so reconnect can request "messages after
+// sequence N" without gaps.
+model Message {
+  id                String        @id @default(cuid())
+  channelId         String
+  sequence          BigInt
+  senderId          String
+  clientId          String?
+  body              String        @db.Text
+  attachmentMediaId String?
+  status            MessageStatus @default(SENT)
+  createdAt         DateTime      @default(now())
+
+  channel         MessageChannel @relation(fields: [channelId], references: [id], onDelete: Restrict)
+  sender          User           @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  attachmentMedia Media?         @relation(fields: [attachmentMediaId], references: [id], onDelete: SetNull)
+
+  @@unique([channelId, sequence])
+  // Idempotent optimistic-send reconciliation, scoped per sender so two
+  // different senders can't collide on the same clientId. NULL clientId
+  // (e.g. system-authored messages) is exempt — Postgres treats each NULL
+  // as distinct in a unique index.
+  @@unique([channelId, senderId, clientId])
+  @@index([channelId, createdAt])
+  @@index([senderId])
+}

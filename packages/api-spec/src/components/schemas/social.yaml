@@ -1,0 +1,63 @@
+SubjectType: &SubjectType
+  type: string
+  enum: [POST, CAMPAIGN, POLL, PARTY, MEDIA, DEBATE_ARCHIVE]
+
+Comment:
+  type: object
+  required: [id, subjectType, subjectId, authorId, body, status, createdAt]
+  properties:
+    id: { type: string }
+    subjectType: *SubjectType
+    subjectId: { type: string }
+    authorId: { type: string }
+    parentId: { type: string, nullable: true }
+    body: { type: string }
+    status: { type: string, enum: [VISIBLE, HIDDEN, REMOVED] }
+    createdAt: { type: string, format: date-time }
+
+CreateCommentInput:
+  type: object
+  required: [subjectType, subjectId, body]
+  properties:
+    subjectType: *SubjectType
+    subjectId: { type: string }
+    parentId: { type: string }
+    body: { type: string, minLength: 1, maxLength: 2000 }
+
+# One-touch reaction — separate scope from CandidateVote/PollAnswer, per
+# 06_VOTING_POLLING_AND_ELECTIONS.md "Vote scopes".
+Reaction:
+  type: object
+  required: [id, subjectType, subjectId, authorId, kind, createdAt]
+  properties:
+    id: { type: string }
+    subjectType: { type: string }
+    subjectId: { type: string }
+    authorId: { type: string }
+    kind: { type: string }
+    createdAt: { type: string, format: date-time }
+
+CreateReactionInput:
+  type: object
+  required: [subjectType, subjectId, kind]
+  properties:
+    subjectType: { type: string }
+    subjectId: { type: string }
+    kind: { type: string, maxLength: 40 }
+
+Follow:
+  type: object
+  required: [id, followerId, targetType, targetId, createdAt]
+  properties:
+    id: { type: string }
+    followerId: { type: string }
+    targetType: { type: string, enum: [CAMPAIGN, PARTY, TOPIC, POLL, DEBATE] }
+    targetId: { type: string }
+    createdAt: { type: string, format: date-time }
+
+CreateFollowInput:
+  type: object
+  required: [targetType, targetId]
+  properties:
+    targetType: { type: string, enum: [CAMPAIGN, PARTY, TOPIC, POLL, DEBATE] }
+    targetId: { type: string }

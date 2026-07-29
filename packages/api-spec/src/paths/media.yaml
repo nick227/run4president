@@ -1,0 +1,65 @@
+uploads:
+  post:
+    operationId: createMediaUpload
+    summary: Create media upload.
+    tags: [media]
+    description: Issues a Media row in UPLOADING state plus a scoped upload target. Shared by Capture (camera/mic/file) and general file upload.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateMediaUploadInput' }
+    responses:
+      '201':
+        description: Upload target issued
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/MediaUploadTarget' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+byId:
+  get:
+    operationId: getMedia
+    summary: Get media.
+    security: []
+    tags: [media]
+    parameters:
+      - in: path
+        name: mediaId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Media record, including current processing status
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Media' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+complete:
+  post:
+    operationId: completeMediaUpload
+    summary: Complete media upload.
+    tags: [media]
+    description: Called after the client finishes the direct upload — transitions Media to PROCESSING and enqueues transcode/thumbnail/caption/moderation work.
+    parameters:
+      - in: path
+        name: mediaId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Accepted for processing
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Media' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }

@@ -1,0 +1,109 @@
+reports:
+  post:
+    operationId: createReport
+    summary: Create report.
+    tags: [reports]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateReportInput' }
+    responses:
+      '201':
+        description: Report filed
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Report' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+cases:
+  get:
+    operationId: listModerationCases
+    summary: List moderation cases.
+    security: [{ adminAuth: [] }]
+    tags: [moderation]
+    description: Moderation Queue Collection in moderation mode.
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - in: query
+        name: status
+        schema: { type: string, enum: [OPEN, IN_REVIEW, ACTION_TAKEN, DISMISSED, APPEALED, APPEAL_RESOLVED] }
+      - in: query
+        name: priority
+        schema: { type: string, enum: [LOW, NORMAL, HIGH, URGENT] }
+      - in: query
+        name: assignedToId
+        schema: { type: string }
+    responses:
+      '200':
+        description: Moderation queue
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/ModerationCase' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+caseById:
+  get:
+    operationId: getModerationCase
+    summary: Get moderation case.
+    security: [{ adminAuth: [] }]
+    tags: [moderation]
+    parameters:
+      - in: path
+        name: caseId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Case detail, including linked reports and prior actions
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/ModerationCase' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+caseActions:
+  post:
+    operationId: createModerationAction
+    summary: Create moderation action.
+    security: [{ adminAuth: [] }]
+    tags: [moderation]
+    description: Every intervention records actor, reason, timestamp and audit event.
+    parameters:
+      - in: path
+        name: caseId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateModerationActionInput' }
+    responses:
+      '201':
+        description: Action applied
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/ModerationCase' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }

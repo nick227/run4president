@@ -1,0 +1,398 @@
+# Source spec. Do not read/consume this file directly — every other tool
+# (Fastify, openapi-typescript, redocly lint's CI gate) reads the bundled
+# ../openapi.yaml produced by `pnpm spec:bundle`. Split by bounded context
+# to match packages/db/prisma/schema/, for the same reason: a single
+# multi-thousand-line YAML file is unreviewable.
+openapi: 3.0.3
+info:
+  title: Run For President API
+  version: 0.0.1
+  license:
+    name: UNLICENSED
+
+servers:
+  - url: http://localhost:3001
+    description: Local dev
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: auth
+    description: Registration, login, session, account recovery and deletion.
+  - name: campaigns
+    description: Campaign lifecycle and the candidate headquarters record.
+  - name: positions
+    description: Versioned candidate positions on topics.
+  - name: posts
+    description: Candidate and system-published content.
+  - name: media
+    description: Upload issuance and durable media records for Capture and general upload.
+  - name: topics
+    description: Hierarchical taxonomy shared across posts, questions, polls, positions and debates.
+  - name: questions
+    description: The versioned stock question bank.
+  - name: polls
+    description: Poll definition, publication, participation and results.
+  - name: voting
+    description: Continuous candidate voting and eligibility.
+  - name: elections
+    description: Fixed-context elections, ballots and candidate admission.
+  - name: rankings
+    description: Day/month/year/all-time President rankings.
+  - name: parties
+    description: Party identity, membership and roles.
+  - name: endorsements
+    description: Explicit support relationships between a candidate and a member, party or organization.
+  - name: debates
+    description: Debate challenges and the scheduled/live/archived Debate lifecycle.
+  - name: conversations
+    description: Direct messaging inbox and threads.
+  - name: comments
+    description: Threaded discussion attached polymorphically to supported entities.
+  - name: reactions
+    description: One-touch responses, distinct from votes and comments.
+  - name: follows
+    description: Following a campaign, party, topic, poll or debate.
+  - name: notifications
+    description: The caller's notification feed.
+  - name: reports
+    description: User-submitted reports against content, users or events.
+  - name: moderation
+    description: The moderation queue and case actions — moderator/admin only.
+  - name: river
+    description: The authenticated home feed — reads the RiverItem projection only.
+  - name: search
+    description: Global, cross-resource search.
+  - name: drafts
+    description: Shared autosave/resume contract for Flow, Form and Capture.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: >-
+        Session auth is primarily an httpOnly cookie (see packages/sdk
+        client.ts); this scheme documents the Bearer fallback used by native
+        app contexts and accepted by the same server-side check.
+    adminAuth:
+      type: http
+      scheme: bearer
+      description: Same session mechanism as bearerAuth, plus a server-side role check for ADMIN/MODERATOR.
+
+  parameters:
+    Cursor:
+      $ref: './components/parameters.yaml#/Cursor'
+    Limit:
+      $ref: './components/parameters.yaml#/Limit'
+    SearchQuery:
+      $ref: './components/parameters.yaml#/SearchQuery'
+
+  responses:
+    Unauthorized:
+      $ref: './components/responses.yaml#/Unauthorized'
+    Forbidden:
+      $ref: './components/responses.yaml#/Forbidden'
+    NotFound:
+      $ref: './components/responses.yaml#/NotFound'
+    Conflict:
+      $ref: './components/responses.yaml#/Conflict'
+    CooldownActive:
+      $ref: './components/responses.yaml#/CooldownActive'
+    ValidationFailed:
+      $ref: './components/responses.yaml#/ValidationFailed'
+
+  schemas:
+    # --- shared ---
+    ErrorResponse:
+      $ref: './components/schemas/common.yaml#/ErrorResponse'
+    PaginatedMeta:
+      $ref: './components/schemas/common.yaml#/PaginatedMeta'
+
+    # --- identity ---
+    User:
+      $ref: './components/schemas/identity.yaml#/User'
+    RegisterInput:
+      $ref: './components/schemas/identity.yaml#/RegisterInput'
+    LoginInput:
+      $ref: './components/schemas/identity.yaml#/LoginInput'
+    AuthResponse:
+      $ref: './components/schemas/identity.yaml#/AuthResponse'
+
+    # --- campaign ---
+    Campaign:
+      $ref: './components/schemas/campaign.yaml#/Campaign'
+    CampaignSummary:
+      $ref: './components/schemas/campaign.yaml#/CampaignSummary'
+    CreateCampaignInput:
+      $ref: './components/schemas/campaign.yaml#/CreateCampaignInput'
+    UpdateCampaignInput:
+      $ref: './components/schemas/campaign.yaml#/UpdateCampaignInput'
+    TransparencyRecord:
+      $ref: './components/schemas/campaign.yaml#/TransparencyRecord'
+    CampaignPollResponse:
+      $ref: './components/schemas/campaign.yaml#/CampaignPollResponse'
+    Position:
+      $ref: './components/schemas/campaign.yaml#/Position'
+    UpsertPositionInput:
+      $ref: './components/schemas/campaign.yaml#/UpsertPositionInput'
+
+    # --- content ---
+    Post:
+      $ref: './components/schemas/content.yaml#/Post'
+    CreatePostInput:
+      $ref: './components/schemas/content.yaml#/CreatePostInput'
+    UpdatePostInput:
+      $ref: './components/schemas/content.yaml#/UpdatePostInput'
+    Media:
+      $ref: './components/schemas/content.yaml#/Media'
+    CreateMediaUploadInput:
+      $ref: './components/schemas/content.yaml#/CreateMediaUploadInput'
+    MediaUploadTarget:
+      $ref: './components/schemas/content.yaml#/MediaUploadTarget'
+    Topic:
+      $ref: './components/schemas/content.yaml#/Topic'
+
+    # --- question bank ---
+    Question:
+      $ref: './components/schemas/question-bank.yaml#/Question'
+    CreateQuestionInput:
+      $ref: './components/schemas/question-bank.yaml#/CreateQuestionInput'
+
+    # --- polling ---
+    Poll:
+      $ref: './components/schemas/polling.yaml#/Poll'
+    CreatePollInput:
+      $ref: './components/schemas/polling.yaml#/CreatePollInput'
+    UpdatePollInput:
+      $ref: './components/schemas/polling.yaml#/UpdatePollInput'
+    PollQuestion:
+      $ref: './components/schemas/polling.yaml#/PollQuestion'
+    PollResponse:
+      $ref: './components/schemas/polling.yaml#/PollResponse'
+    PollAnswer:
+      $ref: './components/schemas/polling.yaml#/PollAnswer'
+    SubmitPollAnswerInput:
+      $ref: './components/schemas/polling.yaml#/SubmitPollAnswerInput'
+    PollResults:
+      $ref: './components/schemas/polling.yaml#/PollResults'
+
+    # --- voting / elections / rankings ---
+    CandidateVote:
+      $ref: './components/schemas/voting.yaml#/CandidateVote'
+    VoteEligibility:
+      $ref: './components/schemas/voting.yaml#/VoteEligibility'
+    Election:
+      $ref: './components/schemas/voting.yaml#/Election'
+    ElectionCandidate:
+      $ref: './components/schemas/voting.yaml#/ElectionCandidate'
+    ElectionBallot:
+      $ref: './components/schemas/voting.yaml#/ElectionBallot'
+    CastBallotInput:
+      $ref: './components/schemas/voting.yaml#/CastBallotInput'
+    ElectionResults:
+      $ref: './components/schemas/voting.yaml#/ElectionResults'
+    CurrentPresident:
+      $ref: './components/schemas/voting.yaml#/CurrentPresident'
+    RankingEntry:
+      $ref: './components/schemas/voting.yaml#/RankingEntry'
+
+    # --- party ---
+    Party:
+      $ref: './components/schemas/party.yaml#/Party'
+    CreatePartyInput:
+      $ref: './components/schemas/party.yaml#/CreatePartyInput'
+    UpdatePartyInput:
+      $ref: './components/schemas/party.yaml#/UpdatePartyInput'
+    PartyMembership:
+      $ref: './components/schemas/party.yaml#/PartyMembership'
+    UpdatePartyMembershipInput:
+      $ref: './components/schemas/party.yaml#/UpdatePartyMembershipInput'
+
+    # --- endorsement ---
+    Endorsement:
+      $ref: './components/schemas/endorsement.yaml#/Endorsement'
+    CreateEndorsementInput:
+      $ref: './components/schemas/endorsement.yaml#/CreateEndorsementInput'
+
+    # --- debate ---
+    DebateChallenge:
+      $ref: './components/schemas/debate.yaml#/DebateChallenge'
+    CreateDebateChallengeInput:
+      $ref: './components/schemas/debate.yaml#/CreateDebateChallengeInput'
+    RespondToChallengeInput:
+      $ref: './components/schemas/debate.yaml#/RespondToChallengeInput'
+    Debate:
+      $ref: './components/schemas/debate.yaml#/Debate'
+
+    # --- messaging ---
+    Conversation:
+      $ref: './components/schemas/messaging.yaml#/Conversation'
+    CreateConversationInput:
+      $ref: './components/schemas/messaging.yaml#/CreateConversationInput'
+    Message:
+      $ref: './components/schemas/messaging.yaml#/Message'
+    SendMessageInput:
+      $ref: './components/schemas/messaging.yaml#/SendMessageInput'
+    MarkReadInput:
+      $ref: './components/schemas/messaging.yaml#/MarkReadInput'
+
+    # --- social ---
+    Comment:
+      $ref: './components/schemas/social.yaml#/Comment'
+    CreateCommentInput:
+      $ref: './components/schemas/social.yaml#/CreateCommentInput'
+    Reaction:
+      $ref: './components/schemas/social.yaml#/Reaction'
+    CreateReactionInput:
+      $ref: './components/schemas/social.yaml#/CreateReactionInput'
+    Follow:
+      $ref: './components/schemas/social.yaml#/Follow'
+    CreateFollowInput:
+      $ref: './components/schemas/social.yaml#/CreateFollowInput'
+
+    # --- notification ---
+    Notification:
+      $ref: './components/schemas/notification.yaml#/Notification'
+
+    # --- moderation ---
+    Report:
+      $ref: './components/schemas/moderation.yaml#/Report'
+    CreateReportInput:
+      $ref: './components/schemas/moderation.yaml#/CreateReportInput'
+    ModerationCase:
+      $ref: './components/schemas/moderation.yaml#/ModerationCase'
+    CreateModerationActionInput:
+      $ref: './components/schemas/moderation.yaml#/CreateModerationActionInput'
+
+    # --- river ---
+    RiverItem:
+      $ref: './components/schemas/river.yaml#/RiverItem'
+
+paths:
+  # --- auth ---
+  /auth/register: { $ref: './paths/auth.yaml#/register' }
+  /auth/login: { $ref: './paths/auth.yaml#/login' }
+  /auth/logout: { $ref: './paths/auth.yaml#/logout' }
+  /auth/me: { $ref: './paths/auth.yaml#/me' }
+  /auth/recover: { $ref: './paths/auth.yaml#/recover' }
+  /auth/recover/confirm: { $ref: './paths/auth.yaml#/recoverConfirm' }
+
+  # --- campaigns ---
+  /campaigns: { $ref: './paths/campaigns.yaml#/collection' }
+  /campaigns/{campaignId}: { $ref: './paths/campaigns.yaml#/byId' }
+  /campaigns/{campaignId}/launch: { $ref: './paths/campaigns.yaml#/launch' }
+  /campaigns/{campaignId}/suspend: { $ref: './paths/campaigns.yaml#/suspend' }
+  /campaigns/{campaignId}/resume: { $ref: './paths/campaigns.yaml#/resume' }
+  /campaigns/{campaignId}/withdraw: { $ref: './paths/campaigns.yaml#/withdraw' }
+  /campaigns/{campaignId}/record: { $ref: './paths/campaigns.yaml#/record' }
+  /campaigns/{campaignId}/posts: { $ref: './paths/campaigns.yaml#/posts' }
+  /campaigns/{campaignId}/poll-responses: { $ref: './paths/campaigns.yaml#/pollResponses' }
+
+  # --- positions ---
+  /campaigns/{campaignId}/positions: { $ref: './paths/positions.yaml#/collection' }
+  /campaigns/{campaignId}/positions/{topicId}: { $ref: './paths/positions.yaml#/byTopic' }
+
+  # --- posts ---
+  /posts: { $ref: './paths/posts.yaml#/collection' }
+  /posts/{postId}: { $ref: './paths/posts.yaml#/byId' }
+
+  # --- media ---
+  /media/uploads: { $ref: './paths/media.yaml#/uploads' }
+  /media/{mediaId}: { $ref: './paths/media.yaml#/byId' }
+  /media/{mediaId}/complete: { $ref: './paths/media.yaml#/complete' }
+
+  # --- topics ---
+  /topics: { $ref: './paths/topics.yaml#/collection' }
+  /topics/{topicId}: { $ref: './paths/topics.yaml#/byId' }
+
+  # --- questions ---
+  /questions: { $ref: './paths/questions.yaml#/collection' }
+  /questions/{questionId}: { $ref: './paths/questions.yaml#/byId' }
+  /questions/{questionId}/status: { $ref: './paths/questions.yaml#/status' }
+
+  # --- polls ---
+  /polls: { $ref: './paths/polls.yaml#/collection' }
+  /polls/by-slug/{slug}: { $ref: './paths/polls.yaml#/bySlug' }
+  /polls/{pollId}: { $ref: './paths/polls.yaml#/byId' }
+  /polls/{pollId}/publish: { $ref: './paths/polls.yaml#/publish' }
+  /polls/{pollId}/close: { $ref: './paths/polls.yaml#/close' }
+  /polls/{pollId}/results: { $ref: './paths/polls.yaml#/results' }
+  /polls/{pollId}/responses: { $ref: './paths/polls.yaml#/responses' }
+  /polls/{pollId}/responses/me: { $ref: './paths/polls.yaml#/myResponse' }
+  /polls/{pollId}/responses/{responseId}/answers: { $ref: './paths/polls.yaml#/answers' }
+  /polls/{pollId}/responses/{responseId}/complete: { $ref: './paths/polls.yaml#/completeResponse' }
+
+  # --- voting ---
+  /campaigns/{campaignId}/votes: { $ref: './paths/voting.yaml#/castVote' }
+  /campaigns/{campaignId}/votes/eligibility: { $ref: './paths/voting.yaml#/eligibility' }
+
+  # --- elections ---
+  /elections: { $ref: './paths/elections.yaml#/collection' }
+  /elections/current-president: { $ref: './paths/elections.yaml#/currentPresident' }
+  /elections/{electionId}: { $ref: './paths/elections.yaml#/byId' }
+  /elections/{electionId}/candidates: { $ref: './paths/elections.yaml#/candidates' }
+  /elections/{electionId}/ballots: { $ref: './paths/elections.yaml#/ballots' }
+  /elections/{electionId}/results: { $ref: './paths/elections.yaml#/results' }
+
+  # --- rankings ---
+  /rankings/{window}: { $ref: './paths/rankings.yaml#/byWindow' }
+
+  # --- parties ---
+  /parties: { $ref: './paths/parties.yaml#/collection' }
+  /parties/{partyId}: { $ref: './paths/parties.yaml#/byId' }
+  /parties/{partyId}/memberships: { $ref: './paths/parties.yaml#/memberships' }
+  /parties/{partyId}/memberships/me: { $ref: './paths/parties.yaml#/myMembership' }
+  /parties/{partyId}/memberships/{userId}: { $ref: './paths/parties.yaml#/membershipById' }
+
+  # --- endorsements ---
+  /campaigns/{campaignId}/endorsements: { $ref: './paths/endorsements.yaml#/collection' }
+  /endorsements/{endorsementId}: { $ref: './paths/endorsements.yaml#/byId' }
+
+  # --- debates ---
+  /debate-challenges: { $ref: './paths/debates.yaml#/challengeCollection' }
+  /debate-challenges/{challengeId}: { $ref: './paths/debates.yaml#/challengeById' }
+  /debate-challenges/{challengeId}/respond: { $ref: './paths/debates.yaml#/challengeRespond' }
+  /debates: { $ref: './paths/debates.yaml#/collection' }
+  /debates/{debateId}: { $ref: './paths/debates.yaml#/byId' }
+  /debates/{debateId}/start: { $ref: './paths/debates.yaml#/start' }
+  /debates/{debateId}/pause: { $ref: './paths/debates.yaml#/pause' }
+  /debates/{debateId}/complete: { $ref: './paths/debates.yaml#/complete' }
+  /debates/{debateId}/transcript: { $ref: './paths/debates.yaml#/transcript' }
+
+  # --- conversations / messaging ---
+  /conversations: { $ref: './paths/conversations.yaml#/collection' }
+  /conversations/{conversationId}: { $ref: './paths/conversations.yaml#/byId' }
+  /conversations/{conversationId}/messages: { $ref: './paths/conversations.yaml#/messages' }
+  /conversations/{conversationId}/read: { $ref: './paths/conversations.yaml#/read' }
+  /conversations/{conversationId}/block: { $ref: './paths/conversations.yaml#/block' }
+
+  # --- comments / reactions / follows ---
+  /comments: { $ref: './paths/comments.yaml#/collection' }
+  /comments/{commentId}: { $ref: './paths/comments.yaml#/byId' }
+  /reactions: { $ref: './paths/reactions.yaml#/collection' }
+  /reactions/{reactionId}: { $ref: './paths/reactions.yaml#/byId' }
+  /follows: { $ref: './paths/follows.yaml#/collection' }
+  /follows/{followId}: { $ref: './paths/follows.yaml#/byId' }
+
+  # --- notifications ---
+  /notifications: { $ref: './paths/notifications.yaml#/collection' }
+  /notifications/read: { $ref: './paths/notifications.yaml#/read' }
+  /notifications/unread-count: { $ref: './paths/notifications.yaml#/unreadCount' }
+
+  # --- reports / moderation ---
+  /reports: { $ref: './paths/moderation.yaml#/reports' }
+  /moderation/cases: { $ref: './paths/moderation.yaml#/cases' }
+  /moderation/cases/{caseId}: { $ref: './paths/moderation.yaml#/caseById' }
+  /moderation/cases/{caseId}/actions: { $ref: './paths/moderation.yaml#/caseActions' }
+
+  # --- river ---
+  /river: { $ref: './paths/river.yaml#/collection' }
+
+  # --- search ---
+  /search: { $ref: './paths/search.yaml#/collection' }
+
+  # --- drafts ---
+  /drafts: { $ref: './paths/drafts.yaml#/collection' }
+  /drafts/{draftId}: { $ref: './paths/drafts.yaml#/byId' }

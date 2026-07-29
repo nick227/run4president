@@ -1,0 +1,105 @@
+collection:
+  get:
+    operationId: listDrafts
+    summary: List drafts.
+    tags: [drafts]
+    description: Shared draft contract for Flow, Form, compact composer and Capture (02_PRODUCT_REQUIREMENTS.md "Drafts and autosave").
+    parameters:
+      - in: query
+        name: context
+        schema:
+          type: string
+          enum: [ONBOARDING, POST_COMPOSER, POLL_CREATION, PARTY_CREATION, DEBATE_SCHEDULING, REPORT, CAPTURE]
+    responses:
+      '200':
+        description: The caller's unpublished, unexpired drafts
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      context: { type: string }
+                      revisionId: { type: string }
+                      state: { type: object }
+                      expiresAt: { type: string, format: date-time, nullable: true }
+                      updatedAt: { type: string, format: date-time }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+  post:
+    operationId: saveDraft
+    summary: Save draft.
+    tags: [drafts]
+    description: Autosave — upserts by (ownerId, context, revisionId).
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [context, revisionId, state]
+            properties:
+              context:
+                type: string
+                enum: [ONBOARDING, POST_COMPOSER, POLL_CREATION, PARTY_CREATION, DEBATE_SCHEDULING, REPORT, CAPTURE]
+              revisionId: { type: string }
+              state: { type: object }
+    responses:
+      '200':
+        description: Saved
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { type: object, properties: { id: { type: string } } }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+byId:
+  get:
+    operationId: getDraft
+    summary: Get draft.
+    tags: [drafts]
+    parameters:
+      - in: path
+        name: draftId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Draft state, for Flow/Form resume
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    context: { type: string }
+                    state: { type: object }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+  delete:
+    operationId: discardDraft
+    summary: Discard draft.
+    tags: [drafts]
+    parameters:
+      - in: path
+        name: draftId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Discarded
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }

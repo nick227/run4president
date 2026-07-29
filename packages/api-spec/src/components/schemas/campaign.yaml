@@ -1,0 +1,157 @@
+CampaignStatus: &CampaignStatus
+  type: string
+  enum: [DRAFT, ACTIVE, SUSPENDED_OWNER, SUSPENDED_PLATFORM, WITHDRAWN, ARCHIVED]
+
+VerificationStatus: &VerificationStatus
+  type: string
+  enum: [NONE, PENDING, VERIFIED]
+
+CampaignSummary:
+  type: object
+  required: [id, handle, publicName, status, verificationStatus]
+  description: Lean shape for directories and River cards — no positions/record.
+  properties:
+    id: { type: string }
+    handle: { type: string }
+    publicName: { type: string }
+    slogan: { type: string, nullable: true }
+    location: { type: string, nullable: true }
+    status: *CampaignStatus
+    verificationStatus: *VerificationStatus
+    currentPartyId: { type: string, nullable: true }
+    portraitMediaUrl: { type: string, nullable: true }
+
+Campaign:
+  allOf:
+    - $ref: './campaign.yaml#/CampaignSummary'
+    - type: object
+      required: [ownerId, version, createdAt, updatedAt]
+      properties:
+        ownerId: { type: string }
+        statement: { type: string, nullable: true }
+        introVideoMediaUrl: { type: string, nullable: true }
+        launchedAt: { type: string, format: date-time, nullable: true }
+        suspendedAt: { type: string, format: date-time, nullable: true }
+        withdrawnAt: { type: string, format: date-time, nullable: true }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+CreateCampaignInput:
+  type: object
+  required: [handle, publicName]
+  properties:
+    handle: { type: string, minLength: 3, maxLength: 40, pattern: '^[a-z0-9-]+$' }
+    publicName: { type: string, minLength: 1, maxLength: 100 }
+    location: { type: string, maxLength: 120 }
+
+UpdateCampaignInput:
+  type: object
+  required: [version]
+  description: version must match the current Campaign.version (optimistic concurrency).
+  properties:
+    publicName: { type: string, minLength: 1, maxLength: 100 }
+    statement: { type: string, maxLength: 4000 }
+    slogan: { type: string, maxLength: 140 }
+    location: { type: string, maxLength: 120 }
+    portraitMediaId: { type: string, nullable: true }
+    introVideoMediaId: { type: string, nullable: true }
+    version: { type: integer }
+
+Position:
+  type: object
+  required: [id, campaignId, topicId, version, statement, isCurrent, createdAt]
+  properties:
+    id: { type: string }
+    campaignId: { type: string }
+    topicId: { type: string }
+    version: { type: integer }
+    statement: { type: string }
+    evidenceUrls:
+      type: array
+      items: { type: string }
+    isCurrent: { type: boolean }
+    createdAt: { type: string, format: date-time }
+
+UpsertPositionInput:
+  type: object
+  required: [topicId, statement]
+  description: Always creates a new version row — see 05_DOMAIN_MODEL.md transparency model.
+  properties:
+    topicId: { type: string }
+    statement: { type: string, minLength: 1, maxLength: 4000 }
+    evidenceUrls:
+      type: array
+      items: { type: string }
+
+# Readable summary with links to evidence, not a raw audit log —
+# 03_UX_PAGE_AND_FLOW_INVENTORY.md "Transparency record".
+TransparencyRecord:
+  type: object
+  required: [campaignId, generatedAt]
+  properties:
+    campaignId: { type: string }
+    partyAffiliationHistory:
+      type: array
+      items:
+        type: object
+        properties:
+          partyId: { type: string }
+          startAt: { type: string, format: date-time }
+          endAt: { type: string, format: date-time, nullable: true }
+    endorsementIds:
+      type: array
+      items: { type: string }
+
+# Denormalized enough to render directly on the headquarters page without a
+# follow-up fetch per question — 02_PRODUCT_REQUIREMENTS.md: how a candidate
+# answered various polls is a primary way to learn about them. Only
+# COMPLETED responses to PUBLIC-identityDisclosure, PUBLIC/AUTHENTICATED-
+# visibility polls are ever returned here — see ElectionResultRow-adjacent
+# reasoning in CLAUDE.md: PRIVATE_TO_PLATFORM/PSEUDONYMOUS responses exist
+# in the same PollResponse table but must never be attributed to a person
+# on their own public profile, since that's exactly what those disclosure
+# levels promise not to do.
+CampaignPollResponse:
+  type: object
+  required: [pollId, pollOwnerType, completedAt, answers]
+  properties:
+    pollId: { type: string }
+    pollSlug: { type: string, nullable: true }
+    pollPurpose: { type: string, nullable: true }
+    pollOwnerType: { type: string, enum: [PLATFORM, CAMPAIGN, PARTY] }
+    completedAt: { type: string, format: date-time }
+    answers:
+      type: array
+      items:
+        type: object
+        required: [pollQuestionId, valueJson]
+        properties:
+          pollQuestionId: { type: string }
+          wording: { type: string, nullable: true }
+          answerType: { type: string, nullable: true }
+          options:
+            type: array
+            nullable: true
+            items:
+              type: object
+              required: [value, label]
+              properties:
+                value: { type: string }
+                label: { type: string }
+          valueJson: {}
+    completedPollIds:
+      type: array
+      items: { type: string }
+    debateIds:
+      type: array
+      items: { type: string }
+    rankingSummary:
+      type: object
+      nullable: true
+      properties:
+        day: { $ref: './voting.yaml#/RankingEntry' }
+        month: { $ref: './voting.yaml#/RankingEntry' }
+        year: { $ref: './voting.yaml#/RankingEntry' }
+        allTime: { $ref: './voting.yaml#/RankingEntry' }
+    generatedAt: { type: string, format: date-time }

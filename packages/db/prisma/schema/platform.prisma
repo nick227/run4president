@@ -1,0 +1,112 @@
+// Cross-cutting platform concerns: shared draft contract, immutable audit
+// trail, and the transactional outbox that feeds River/notifications/
+// search/rankings workers (05_DOMAIN_MODEL.md "Mutation guarantees").
+//
+// Deletion policy (applies across every schema file, stated once here):
+// entities with an explicit lifecycle `status` enum (Campaign, Poll, Debate,
+// DebateChallenge, Election, Party, ModerationCase, Report) tombstone
+// through that status — they do not also get a `deletedAt`, which would be
+// a second, potentially-contradictory source of truth for the same fact.
+// Entities without a lifecycle enum that carry free-form user content use
+// `deletedAt` (Post, Comment). Non-civic social-graph edges (Follow,
+// Response) hard-delete on toggle-off — they are not politically material
+// history. Endorsement uses `revokedAt` as its domain-named tombstone.
+
+enum DraftContext {
+  ONBOARDING
+  POST_COMPOSER
+  POLL_CREATION
+  PARTY_CREATION
+  DEBATE_SCHEDULING
+  REPORT
+  CAPTURE
+}
+
+enum AuditActorType {
+  USER
+  SYSTEM
+  ADMIN
+}
+
+model Draft {
+  id          String       @id @default(cuid())
+  ownerId     String
+  context     DraftContext
+  revisionId  String
+  stateJson   Json
+  expiresAt   DateTime?
+  publishedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, context])
+}
+
+// Append-only. Never updated in place — a correction is a new row.
+model AuditEvent {
+  id            String         @id @default(cuid())
+  actorId       String?
+  actorType     AuditActorType @default(USER)
+  action        String
+  subjectType   String
+  subjectId     String
+  reasonCode    String?
+  policyVersion String?
+  metadataJson  Json?
+  createdAt     DateTime       @default(now())
+
+  actor User? @relation("AuditActorUser", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([subjectType, subjectId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+// Transactional outbox: domain commands insert here in the same
+// transaction as the entity mutation. `publishedAt` means "durably handed
+// off" — either to a broker (preferred, once one is chosen: each consumer
+// then owns its own offset) or, for the current no-broker setup, the moment
+// all required DomainEventDelivery rows have been created for this event.
+// Either way, one outbox row can have several independent consumers, so a
+// single processedAt on this table would let one worker mark the event
+// globally done before the others ever see it — that's what
+// DomainEventDelivery exists to prevent.
+model DomainEventOutbox {
+  id            String    @id @default(cuid())
+  eventType     String
+  eventVersion  Int       @default(1)
+  entityType    String
+  entityId      String
+  entityVersion Int
+  policyVersion String?
+  correlationId String
+  causationId   String?
+  payloadJson   Json
+  occurredAt    DateTime  @default(now())
+  publishedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  deliveries DomainEventDelivery[]
+
+  @@index([publishedAt])
+  @@index([entityType, entityId])
+  @@index([correlationId])
+}
+
+// One row per (event, consumer) — River, notifications, search, rankings
+// and analytics each track their own idempotent processing state instead of
+// racing over a shared processedAt column.
+model DomainEventDelivery {
+  id          String    @id @default(cuid())
+  eventId     String
+  consumer    String
+  processedAt DateTime?
+  attempts    Int       @default(0)
+  lastError   String?   @db.Text
+
+  event DomainEventOutbox @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, consumer])
+  @@index([consumer, processedAt])
+}

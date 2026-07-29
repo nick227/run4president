@@ -1,0 +1,32 @@
+byWindow:
+  get:
+    operationId: getRankings
+    summary: Get rankings.
+    security: []
+    tags: [rankings]
+    description: President of the Day/Month/Year/All-Time. Live vs. finalized snapshots are distinguished by resultState.
+    parameters:
+      - in: path
+        name: window
+        required: true
+        schema: { type: string, enum: [DAY, MONTH, YEAR, ALL_TIME] }
+      - in: query
+        name: periodKey
+        schema: { type: string }
+        description: Defaults to the current period for the given window.
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+    responses:
+      '200':
+        description: Ranked entries for the period
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/RankingEntry' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }

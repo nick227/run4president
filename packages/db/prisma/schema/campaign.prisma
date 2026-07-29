@@ -1,0 +1,82 @@
+// The public candidate identity — the principal profile entity and the
+// product's primary destination (candidate headquarters).
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED_OWNER
+  SUSPENDED_PLATFORM
+  WITHDRAWN
+  ARCHIVED
+}
+
+enum VerificationStatus {
+  NONE
+  PENDING
+  VERIFIED
+}
+
+model Campaign {
+  id                 String             @id @default(cuid())
+  ownerId            String             @unique
+  handle             String             @unique
+  publicName         String
+  portraitMediaId    String?
+  introVideoMediaId  String?
+  location           String?
+  statement          String?            @db.Text
+  slogan             String?
+  status             CampaignStatus     @default(DRAFT)
+  verificationStatus VerificationStatus @default(NONE)
+  currentPartyId     String?
+  // Optimistic concurrency — owner-mode inline edits and moderation actions
+  // can race; commands must check-and-increment this.
+  version            Int                @default(1)
+  launchedAt         DateTime?
+  suspendedAt        DateTime?
+  withdrawnAt        DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  owner                     User                      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  portraitMedia             Media?                    @relation("CampaignPortraitMedia", fields: [portraitMediaId], references: [id], onDelete: SetNull)
+  introVideoMedia           Media?                    @relation("CampaignIntroVideoMedia", fields: [introVideoMediaId], references: [id], onDelete: SetNull)
+  currentParty              Party?                    @relation("PartyCurrentCampaigns", fields: [currentPartyId], references: [id], onDelete: SetNull)
+  partiesLed                Party[]                   @relation("PartyLeaderCampaign")
+  positions                 Position[]
+  posts                     Post[]
+  candidateVotesReceived    CandidateVote[]           @relation("CandidateVotesReceived")
+  electionCandidacies       ElectionCandidate[]
+  rankingSnapshots          RankingSnapshot[]
+  partyAffiliationHistory   PartyAffiliationHistory[]
+  endorsementsReceived      Endorsement[]             @relation("EndorsedCampaign")
+  debateChallengesInitiated DebateChallenge[]         @relation("ChallengeInitiator")
+  debateChallengeInvitees   DebateChallengeInvitee[]
+  debateParticipants        DebateParticipant[]
+  riverItems                RiverItem[]               @relation("RiverItemCreatorCampaign")
+  pollsOwned                Poll[]                    @relation("PollOwnerCampaign")
+
+  @@index([status])
+  @@index([currentPartyId])
+}
+
+// Append-only per (campaignId, topicId): a new statement creates a new
+// version row with isCurrent flipped, rather than overwriting — material
+// political edits must stay legible (05_DOMAIN_MODEL.md transparency model).
+model Position {
+  id               String    @id @default(cuid())
+  campaignId       String
+  topicId          String
+  version          Int
+  statement        String    @db.Text
+  evidenceUrlsJson Json?
+  isCurrent        Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  supersededAt     DateTime?
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  topic    Topic    @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  @@unique([campaignId, topicId, version])
+  @@index([campaignId, topicId, isCurrent])
+}

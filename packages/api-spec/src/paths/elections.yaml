@@ -1,0 +1,174 @@
+collection:
+  get:
+    operationId: listElections
+    summary: List elections.
+    security: []
+    tags: [elections]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - in: query
+        name: kind
+        schema: { type: string, enum: [PRESIDENTIAL_RANKING, PARTY_LEADERSHIP] }
+      - in: query
+        name: partyId
+        schema: { type: string }
+      - in: query
+        name: status
+        schema: { type: string, enum: [SCHEDULED, OPEN, CLOSED, CERTIFIED, CANCELED] }
+    responses:
+      '200':
+        description: Elections list
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Election' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+byId:
+  get:
+    operationId: getElection
+    summary: Get election.
+    security: []
+    tags: [elections]
+    parameters:
+      - in: path
+        name: electionId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Election detail
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Election' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+candidates:
+  get:
+    operationId: listElectionCandidates
+    summary: List election candidates.
+    security: []
+    tags: [elections]
+    description: >-
+      For PARTY_LEADERSHIP, the admitted ballot — only these are votable
+      via POST .../ballots. PRESIDENTIAL_RANKING has no admission step (see
+      getCurrentPresident) and always returns an empty list here; use
+      GET .../results instead to see who is actually running in a
+      presidential term, derived from real votes rather than a roster.
+    parameters:
+      - in: path
+        name: electionId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Election candidates
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/ElectionCandidate' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+ballots:
+  post:
+    operationId: castElectionBallot
+    summary: Cast election ballot.
+    tags: [elections]
+    description: One ballot per (electionId, voterId) — a resubmission is a CONFLICT, not silently overwritten.
+    parameters:
+      - in: path
+        name: electionId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CastBallotInput' }
+    responses:
+      '201':
+        description: Ballot accepted
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/ElectionBallot' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+results:
+  get:
+    operationId: getElectionResults
+    summary: Get election results.
+    security: []
+    tags: [elections]
+    description: >-
+      Ranked candidates with vote tallies and the winner (rank 1). For
+      PARTY_LEADERSHIP, tallies come from ElectionBallot/ElectionVote. For
+      PRESIDENTIAL_RANKING, the term has no discrete ballot — tallies are
+      the same continuous CandidateVote stream rankings.yaml aggregates,
+      scoped to the election's [windowStart, windowEnd) term.
+    parameters:
+      - in: path
+        name: electionId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Election results
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/ElectionResults' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+currentPresident:
+  get:
+    operationId: getCurrentPresident
+    summary: Get current president.
+    security: []
+    tags: [elections]
+    description: >-
+      The winner of the PRESIDENTIAL_RANKING term currently in progress, or
+      — during a gap between terms — the most recently certified term's
+      winner, who holds office until a new term formally starts. `data` is
+      null if no presidential term has ever been seeded/run yet.
+    responses:
+      '200':
+        description: Current president, or null if no presidential term exists yet
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                # allOf-wrapped $ref + sibling nullable, not a bare `$ref`
+                # + sibling `nullable: true` — see
+                # polls.yaml#/getMyPollResponse's comment on the same
+                # pattern: fast-json-stringify silently coerces a real null
+                # to {} for the bare-$ref-sibling form. `oneOf:
+                # [{$ref},{type:'null'}]` would serialize correctly too but
+                # isn't valid OpenAPI 3.0.3 (no `null` type in that schema
+                # dialect) — allOf is the form that's both spec-valid here
+                # and correctly nullable at runtime.
+                data:
+                  type: object
+                  allOf:
+                    - $ref: '../openapi.yaml#/components/schemas/CurrentPresident'
+                  nullable: true

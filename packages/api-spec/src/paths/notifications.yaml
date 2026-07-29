@@ -1,0 +1,68 @@
+collection:
+  get:
+    operationId: listNotifications
+    summary: List notifications.
+    tags: [notifications]
+    description: Collection in overlay or full-page mode — same query backs both.
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - in: query
+        name: unreadOnly
+        schema: { type: boolean }
+    responses:
+      '200':
+        description: Notifications, grouped by groupKey where applicable
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Notification' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+read:
+  post:
+    operationId: markNotificationsRead
+    summary: Mark notifications read.
+    tags: [notifications]
+    requestBody:
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              notificationIds:
+                type: array
+                items: { type: string }
+                description: Omit to mark all as read.
+    responses:
+      '200':
+        description: Marked read
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+unreadCount:
+  get:
+    operationId: getUnreadNotificationCount
+    summary: Get unread notification count.
+    tags: [notifications]
+    responses:
+      '200':
+        description: Unread count for the nav badge
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { type: object, properties: { count: { type: integer } } }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }

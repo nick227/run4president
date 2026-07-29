@@ -1,0 +1,54 @@
+castVote:
+  post:
+    operationId: castCandidateVote
+    summary: Cast candidate vote.
+    tags: [voting]
+    description: >-
+      Atomically resolves eligibility, campaign status, cooldown and trust
+      policy server-side — a disabled client button is never the
+      enforcement mechanism (06_VOTING_POLLING_AND_ELECTIONS.md).
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    requestBody:
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              requestId: { type: string, description: Idempotency key for this vote attempt. }
+    responses:
+      '201':
+        description: Vote accepted
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/CandidateVote' }
+      '429': { $ref: '../openapi.yaml#/components/responses/CooldownActive' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+eligibility:
+  get:
+    operationId: getVoteEligibility
+    summary: Get vote eligibility.
+    tags: [voting]
+    description: Cooldown and next-eligible-time — same data shown in the headquarters hero vote action.
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Current eligibility
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/VoteEligibility' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }

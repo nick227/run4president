@@ -1,0 +1,245 @@
+challengeCollection:
+  get:
+    operationId: listDebateChallenges
+    summary: List debate challenges.
+    tags: [debates]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - in: query
+        name: campaignId
+        schema: { type: string }
+        description: Challenges where this campaign is initiator or invitee.
+      - in: query
+        name: status
+        schema: { type: string, enum: [DRAFT, SENT, ACCEPTED, DECLINED, COUNTERED, EXPIRED, WITHDRAWN, CONVERTED] }
+    responses:
+      '200':
+        description: Debate challenges
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/DebateChallenge' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+  post:
+    operationId: createDebateChallenge
+    summary: Create debate challenge.
+    tags: [debates]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateDebateChallengeInput' }
+    responses:
+      '201':
+        description: Challenge sent
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/DebateChallenge' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+challengeById:
+  get:
+    operationId: getDebateChallenge
+    summary: Get debate challenge.
+    tags: [debates]
+    parameters:
+      - in: path
+        name: challengeId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Challenge detail
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/DebateChallenge' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+challengeRespond:
+  post:
+    operationId: respondToDebateChallenge
+    summary: Respond to debate challenge.
+    tags: [debates]
+    description: Accepted terms create or link the Debate entity; countering keeps the challenge open with revised terms.
+    parameters:
+      - in: path
+        name: challengeId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/RespondToChallengeInput' }
+    responses:
+      '200':
+        description: Response recorded
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/DebateChallenge' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+collection:
+  get:
+    operationId: listDebates
+    summary: List debates.
+    security: []
+    tags: [debates]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - in: query
+        name: campaignId
+        schema: { type: string }
+      - in: query
+        name: status
+        schema: { type: string, enum: [SCHEDULED, LIVE, INTERRUPTED, COMPLETED, ARCHIVED, CANCELED] }
+    responses:
+      '200':
+        description: Debate directory
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+byId:
+  get:
+    operationId: getDebate
+    summary: Get debate.
+    security: []
+    tags: [debates]
+    description: Scheduled mode is a Record composition; Live mode layers Session state on top of this same entity.
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Debate detail
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+start:
+  post:
+    operationId: startDebate
+    summary: Start debate.
+    tags: [debates]
+    description: Server-authoritative transition to LIVE — clients display synchronized state, never drive it.
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Started
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+pause:
+  post:
+    operationId: pauseDebate
+    summary: Pause debate.
+    tags: [debates]
+    description: Moderator-only — transitions to INTERRUPTED.
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Paused
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+complete:
+  post:
+    operationId: completeDebate
+    summary: Complete debate.
+    tags: [debates]
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Completed — transcript becomes read-only and permanently paginated
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Debate' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+transcript:
+  get:
+    operationId: getDebateTranscript
+    summary: Get debate transcript.
+    security: []
+    tags: [debates]
+    description: Same Message Collection implementation used by live Session history, rendered read-only.
+    parameters:
+      - in: path
+        name: debateId
+        required: true
+        schema: { type: string }
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+    responses:
+      '200':
+        description: Paginated transcript
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Message' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }

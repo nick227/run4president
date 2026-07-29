@@ -1,0 +1,14 @@
+{
+  "name": "@project/api-spec",
+  "version": "0.0.1",
+  "exports": {
+    ".": "./openapi.yaml"
+  },
+  "scripts": {
+    "bundle": "redocly bundle src/openapi.yaml -o openapi.yaml",
+    "lint": "redocly lint src/openapi.yaml"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^1.25.0"
+  }
+}

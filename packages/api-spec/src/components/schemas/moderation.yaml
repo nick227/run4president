@@ -1,0 +1,64 @@
+Report:
+  type: object
+  required: [id, reporterId, subjectType, subjectId, reasonCategory, status, createdAt]
+  properties:
+    id: { type: string }
+    reporterId: { type: string }
+    subjectType: { type: string }
+    subjectId: { type: string }
+    reasonCategory:
+      type: string
+      enum: [SPAM, HARASSMENT, MISINFORMATION, HATE_SPEECH, IMPERSONATION, VIOLENCE, OTHER]
+    details: { type: string, nullable: true }
+    status: { type: string, enum: [OPEN, IN_REVIEW, RESOLVED, DISMISSED] }
+    caseId: { type: string, nullable: true }
+    createdAt: { type: string, format: date-time }
+
+CreateReportInput:
+  type: object
+  required: [subjectType, subjectId, reasonCategory]
+  properties:
+    subjectType: { type: string }
+    subjectId: { type: string }
+    reasonCategory:
+      type: string
+      enum: [SPAM, HARASSMENT, MISINFORMATION, HATE_SPEECH, IMPERSONATION, VIOLENCE, OTHER]
+    details: { type: string, maxLength: 2000 }
+
+ModerationCase:
+  type: object
+  required: [id, subjectType, subjectId, status, priority, version]
+  properties:
+    id: { type: string }
+    subjectType: { type: string }
+    subjectId: { type: string }
+    status: { type: string, enum: [OPEN, IN_REVIEW, ACTION_TAKEN, DISMISSED, APPEALED, APPEAL_RESOLVED] }
+    assignedToId: { type: string, nullable: true }
+    priority: { type: string, enum: [LOW, NORMAL, HIGH, URGENT] }
+    ruleCode: { type: string, nullable: true }
+    resolutionNotes: { type: string, nullable: true }
+    resolvedAt: { type: string, format: date-time, nullable: true }
+    version: { type: integer }
+
+CreateModerationActionInput:
+  type: object
+  required: [actionType, targetType, targetId]
+  description: Requires moderator/admin authorization — every action records actor, reason and timestamp.
+  properties:
+    requestId: { type: string, description: Idempotency key — a retried request must not double-apply (e.g. suspend twice). }
+    actionType:
+      type: string
+      enum:
+        - WARN
+        - HIDE_CONTENT
+        - REMOVE_CONTENT
+        - SUSPEND_CAMPAIGN
+        - SUSPEND_USER
+        - MUTE_PARTICIPANT
+        - REMOVE_PARTICIPANT
+        - LOCK_COMMENTARY
+        - TERMINATE_EVENT
+        - OVERRIDE_APPEAL
+    reasonCode: { type: string }
+    targetType: { type: string }
+    targetId: { type: string }

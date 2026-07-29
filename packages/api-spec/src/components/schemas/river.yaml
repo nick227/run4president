@@ -1,0 +1,28 @@
+# Read model only — no create/update operations. Populated by the River
+# worker from DomainEventOutbox; see packages/db/prisma/schema/river.prisma.
+RiverItem:
+  type: object
+  required: [id, sourceEntityType, sourceEntityId, creatorType, publishedAt, visibility, renderKind, renderPayload]
+  properties:
+    id: { type: string }
+    sourceEntityType: { type: string }
+    sourceEntityId: { type: string }
+    creatorType: { type: string, enum: [CAMPAIGN, SYSTEM] }
+    creatorCampaignId: { type: string, nullable: true }
+    partyId: { type: string, nullable: true }
+    publishedAt: { type: string, format: date-time }
+    visibility:
+      type: string
+      enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, CONVERSATION_PARTICIPANTS, MODERATORS, ADMINISTRATORS, SYSTEM_ONLY]
+    resolvedScore: { type: number, nullable: true }
+    renderKind: { type: string }
+    # Render-complete snapshot — creator display, excerpt, media refs, poll/
+    # debate summary, available actions, labels/timestamps. The client never
+    # needs a follow-up fetch to render the card.
+    # additionalProperties: true is load-bearing, not decorative — Fastify's
+    # response serializer (fast-json-stringify) strips every key from a
+    # bare `type: object` schema with no declared properties, silently
+    # turning this into {} on the wire. Confirmed the hard way against live
+    # seeded data before this fix existed.
+    renderPayload: { type: object, additionalProperties: true }
+    moderationState: { type: string, enum: [CLEAN, FLAGGED, UNDER_REVIEW, REMOVED] }

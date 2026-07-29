@@ -1,0 +1,290 @@
+collection:
+  get:
+    operationId: listCampaigns
+    summary: List campaigns.
+    security: []
+    tags: [campaigns]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - $ref: '../openapi.yaml#/components/parameters/SearchQuery'
+      - in: query
+        name: status
+        schema: { type: string, enum: [DRAFT, ACTIVE, SUSPENDED_OWNER, SUSPENDED_PLATFORM, WITHDRAWN, ARCHIVED] }
+      - in: query
+        name: partyId
+        schema: { type: string }
+    responses:
+      '200':
+        description: Candidate directory
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/CampaignSummary' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+  post:
+    operationId: createCampaign
+    summary: Create campaign.
+    tags: [campaigns]
+    description: Creates a draft Campaign — the final onboarding Flow step launches it via POST /campaigns/{campaignId}/launch.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateCampaignInput' }
+    responses:
+      '201':
+        description: Draft campaign created
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Campaign' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+byId:
+  get:
+    operationId: getCampaign
+    summary: Get campaign.
+    security: []
+    tags: [campaigns]
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Candidate headquarters record
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Campaign' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+  patch:
+    operationId: updateCampaign
+    summary: Update campaign.
+    tags: [campaigns]
+    description: Owner-mode inline edit — same command backs Form and inline-edit surfaces.
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/UpdateCampaignInput' }
+    responses:
+      '200':
+        description: Updated
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Campaign' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+launch:
+  post:
+    operationId: launchCampaign
+    summary: Launch campaign.
+    tags: [campaigns]
+    description: Requires minimum identity fields and a 30s introduction video, unless an explicit skip policy is enabled.
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Campaign launched — status transitions to ACTIVE
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Campaign' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+suspend:
+  post:
+    operationId: suspendCampaign
+    summary: Suspend campaign.
+    tags: [campaigns]
+    description: >-
+      Owner suspension only — sets status to SUSPENDED_OWNER and disables
+      voting and new activity while preserving the public record. Platform
+      suspension (SUSPENDED_PLATFORM) is a moderator/admin action taken via
+      POST /moderation/cases/{caseId}/actions with actionType
+      SUSPEND_CAMPAIGN, not this endpoint.
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Suspended
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Campaign' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+resume:
+  post:
+    operationId: resumeCampaign
+    summary: Resume campaign.
+    tags: [campaigns]
+    description: Reverses owner suspension (SUSPENDED_OWNER only) — a platform-suspended campaign requires moderator/admin action to resume.
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Resumed
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Campaign' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+withdraw:
+  post:
+    operationId: withdrawCampaign
+    summary: Withdraw campaign.
+    tags: [campaigns]
+    description: Terminal state — historical record is preserved, not rewritten.
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Withdrawn
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Campaign' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+record:
+  get:
+    operationId: getCampaignTransparencyRecord
+    summary: Get campaign transparency record.
+    security: []
+    tags: [campaigns]
+    description: Readable summary with links to evidence — 03_UX_PAGE_AND_FLOW_INVENTORY.md "Transparency record".
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Transparency record
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/TransparencyRecord' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+posts:
+  get:
+    operationId: listCampaignPosts
+    summary: List campaign posts.
+    security: []
+    tags: [campaigns]
+    description: Candidate activity Collection on the headquarters page.
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+    responses:
+      '200':
+        description: Campaign's posts, most recent first
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Post' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+pollResponses:
+  get:
+    operationId: listCampaignPollResponses
+    summary: List campaign poll responses.
+    security: []
+    tags: [campaigns]
+    description: >-
+      How this candidate answered various polls — a primary way to learn
+      about them (02_PRODUCT_REQUIREMENTS.md). Only completed responses to
+      PUBLIC-identityDisclosure, PUBLIC/AUTHENTICATED-visibility polls are
+      ever returned — a response the respondent gave privately or
+      pseudonymously is never attributed to them here, on their own
+      profile or anywhere else.
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+    responses:
+      '200':
+        description: Publicly-attributable completed poll responses, most recently completed first
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/CampaignPollResponse' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }

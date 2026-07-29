@@ -1,0 +1,165 @@
+// Poll = ordered, version-pinned PollQuestions. Dedicated Flow and inline
+// Vote/Response Control both write through PollResponse/PollAnswer using
+// identical validation (04/06 docs "poll seam rule").
+
+enum PollOwnerType {
+  PLATFORM
+  CAMPAIGN
+  PARTY
+}
+
+enum PollAudience {
+  PUBLIC
+  AUTHENTICATED
+  PARTY_MEMBERS
+  INVITE_ONLY
+}
+
+// The platform can always link a response to its respondent (PollResponse
+// always stores respondentId) — "ANONYMOUS" would be a false claim. This
+// enum names what's actually true. True unlinkable anonymity (a separated
+// eligibility-token design) is a later capability, not launch scope.
+enum PollIdentityDisclosure {
+  PUBLIC
+  PRIVATE_TO_PLATFORM
+  PSEUDONYMOUS
+}
+
+enum ResultVisibility {
+  LIVE
+  ON_CLOSE
+  MANUAL
+}
+
+enum PollStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  CLOSED
+  ARCHIVED
+  CANCELED
+}
+
+enum PollResponseStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+model Poll {
+  id                     String                 @id @default(cuid())
+  // Stable product handle for well-known polls (e.g. onboarding political
+  // direction). Nullable — most polls are ephemeral and identified by id.
+  slug                   String?                @unique
+  ownerType              PollOwnerType
+  ownerCampaignId        String?
+  ownerPartyId           String?
+  // Set only for debate-audience polls (06_VOTING_POLLING_AND_ELECTIONS.md
+  // "Debate audience voting" — these are Poll records, not CandidateVote).
+  debateId               String?
+  purpose                String?                @db.Text
+  audience               PollAudience           @default(PUBLIC)
+  visibility             Visibility             @default(PUBLIC)
+  identityDisclosure     PollIdentityDisclosure @default(PRIVATE_TO_PLATFORM)
+  startAt                DateTime?
+  endAt                  DateTime?
+  allowPartialCompletion Boolean                @default(true)
+  allowRevision          Boolean                @default(false)
+  resultVisibility       ResultVisibility       @default(ON_CLOSE)
+  resultVisibleAt        DateTime?
+  methodologyVersion     String                 @default("v1")
+  status                 PollStatus             @default(DRAFT)
+  // Optimistic concurrency for owner/admin edits.
+  version                Int                    @default(1)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  ownerCampaign Campaign?      @relation("PollOwnerCampaign", fields: [ownerCampaignId], references: [id], onDelete: Restrict)
+  ownerParty    Party?         @relation("PollOwnerParty", fields: [ownerPartyId], references: [id], onDelete: Restrict)
+  debate        Debate?        @relation(fields: [debateId], references: [id], onDelete: SetNull)
+  pollQuestions PollQuestion[]
+  responses     PollResponse[]
+
+  @@index([status, startAt])
+  @@index([ownerCampaignId])
+  @@index([ownerPartyId])
+  @@index([debateId])
+}
+
+// Version-pinned use of a Question inside a Poll. `questionVersionId` points
+// at one immutable Question row (each row IS one version) — there is no
+// separate integer to drift out of sync with the relation. The displayed
+// version number is `question.version` on the referenced row.
+model PollQuestion {
+  id                String   @id @default(cuid())
+  pollId            String
+  questionVersionId String
+  order             Int
+  configJson        Json?
+  createdAt         DateTime @default(now())
+
+  poll            Poll         @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  questionVersion Question     @relation(fields: [questionVersionId], references: [id], onDelete: Restrict)
+  answers         PollAnswer[]
+
+  @@unique([pollId, order])
+  @@index([pollId])
+  @@index([questionVersionId])
+}
+
+model PollResponse {
+  id            String             @id @default(cuid())
+  pollId        String
+  respondentId  String
+  // Idempotency key for the "submit/complete response" command — protects
+  // against duplicate submission on client retry.
+  requestId     String?            @unique
+  // Server always knows the respondent even when the poll displays under
+  // PRIVATE_TO_PLATFORM disclosure — see PollIdentityDisclosure above.
+  assuranceTier AssuranceTier?
+  // Policy-versioned decision — 05_DOMAIN_MODEL.md lists poll response
+  // eligibility explicitly. Nullable in lockstep with assuranceTier: only
+  // polls with a real eligibility policy populate either.
+  policyVersion String?
+  status        PollResponseStatus @default(IN_PROGRESS)
+  startedAt     DateTime           @default(now())
+  completedAt   DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  poll       Poll         @relation(fields: [pollId], references: [id], onDelete: Restrict)
+  respondent User         @relation(fields: [respondentId], references: [id], onDelete: Restrict)
+  answers    PollAnswer[]
+
+  @@unique([pollId, respondentId])
+  @@index([respondentId])
+}
+
+// Multiple rows per (pollResponseId, pollQuestionId) are allowed — a
+// revision inserts a new row rather than mutating the old one. Exactly one
+// row per question is isCurrent=true at a time; the command that accepts a
+// revision must, in one transaction, flip the previous current row to
+// isCurrent=false and insert the new one pointing back via supersedesId.
+model PollAnswer {
+  id             String   @id @default(cuid())
+  pollResponseId String
+  pollQuestionId String
+  revision       Int      @default(1)
+  valueJson      Json
+  supersedesId   String?
+  isCurrent      Boolean  @default(true)
+  // Idempotency key — a retried "submit answer" request must not insert a
+  // second revision. Unlike PollResponse (protected by the natural
+  // (pollId, respondentId) unique constraint), a revision insert has no
+  // natural collision key, so this is load-bearing, not defense-in-depth.
+  requestId      String?  @unique
+  createdAt      DateTime @default(now())
+
+  pollResponse PollResponse @relation(fields: [pollResponseId], references: [id], onDelete: Cascade)
+  pollQuestion PollQuestion @relation(fields: [pollQuestionId], references: [id], onDelete: Restrict)
+  supersedes   PollAnswer?  @relation("AnswerRevision", fields: [supersedesId], references: [id], onDelete: SetNull)
+  supersededBy PollAnswer[] @relation("AnswerRevision")
+
+  @@unique([pollResponseId, pollQuestionId, revision])
+  @@index([pollResponseId, pollQuestionId, isCurrent])
+}

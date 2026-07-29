@@ -1,0 +1,65 @@
+collection:
+  get:
+    operationId: listFollows
+    summary: List follows.
+    tags: [follows]
+    parameters:
+      - in: query
+        name: targetType
+        schema: { type: string, enum: [CAMPAIGN, PARTY, TOPIC, POLL, DEBATE] }
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+    responses:
+      '200':
+        description: The caller's follows
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Follow' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+  post:
+    operationId: createFollow
+    summary: Create follow.
+    tags: [follows]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateFollowInput' }
+    responses:
+      '201':
+        description: Following
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Follow' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+byId:
+  delete:
+    operationId: deleteFollow
+    summary: Delete follow.
+    tags: [follows]
+    parameters:
+      - in: path
+        name: followId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Unfollowed
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }

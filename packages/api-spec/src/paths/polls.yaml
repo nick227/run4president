@@ -1,0 +1,324 @@
+collection:
+  get:
+    operationId: listPolls
+    summary: List polls.
+    security: []
+    tags: [polls]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - in: query
+        name: ownerCampaignId
+        schema: { type: string }
+      - in: query
+        name: ownerPartyId
+        schema: { type: string }
+      - in: query
+        name: status
+        schema: { type: string, enum: [DRAFT, SCHEDULED, ACTIVE, CLOSED, ARCHIVED, CANCELED] }
+    responses:
+      '200':
+        description: Poll directory
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Poll' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+  post:
+    operationId: createPoll
+    summary: Create poll.
+    tags: [polls]
+    description: Same command backs the poll-creation Flow and the admin/power-user Form.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreatePollInput' }
+    responses:
+      '201':
+        description: Draft poll created
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Poll' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+bySlug:
+  get:
+    operationId: getPollBySlug
+    summary: Get poll by stable slug.
+    security: []
+    tags: [polls]
+    description: Look up a well-known poll (e.g. political-direction) without a reseed-volatile id.
+    parameters:
+      - in: path
+        name: slug
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Poll detail
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Poll' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+byId:
+  get:
+    operationId: getPoll
+    summary: Get poll.
+    security: []
+    tags: [polls]
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Poll detail with ordered, version-pinned questions
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Poll' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+  patch:
+    operationId: updatePoll
+    summary: Update poll.
+    tags: [polls]
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/UpdatePollInput' }
+    responses:
+      '200':
+        description: Updated
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Poll' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+publish:
+  post:
+    operationId: publishPoll
+    summary: Publish poll.
+    tags: [polls]
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Published — status transitions to SCHEDULED or ACTIVE depending on startAt
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Poll' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+close:
+  post:
+    operationId: closePoll
+    summary: Close poll.
+    tags: [polls]
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Closed — no further responses accepted
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Poll' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+results:
+  get:
+    operationId: getPollResults
+    summary: Get poll results.
+    security: []
+    tags: [polls]
+    description: Result visibility (LIVE/ON_CLOSE/MANUAL) and anonymity are enforced server-side, not by hiding the button.
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Aggregated results, or 403 if not yet visible under this poll's resultVisibility policy
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/PollResults' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+responses:
+  post:
+    operationId: startPollResponse
+    summary: Start poll response.
+    tags: [polls]
+    description: Get-or-create the caller's PollResponse for this poll — idempotent on (pollId, respondentId).
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+    requestBody:
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              requestId: { type: string, description: "Idempotency key. Redundant with the natural (pollId, respondentId) uniqueness but kept for audit-trail consistency with other consequential commands." }
+    responses:
+      '201':
+        description: Response started (or existing in-progress response returned)
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/PollResponse' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+myResponse:
+  get:
+    operationId: getMyPollResponse
+    summary: Get my poll response.
+    tags: [polls]
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: The caller's response, including current answers
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                # allOf-wrapped $ref + sibling nullable, not a bare `$ref`
+                # + sibling `nullable: true` — fast-json-stringify (5.16.1,
+                # this project's version) silently coerces a real `null`
+                # value to `{}` for that bare-$ref-sibling pattern.
+                # Confirmed the hard way: this endpoint was shipping the
+                # bug (a poll with no response yet returned `data: {}`
+                # instead of `data: null`) until a similarly-shaped bug on
+                # a different endpoint prompted auditing this pattern
+                # project-wide. `oneOf: [{$ref},{type:'null'}]` also
+                # serializes correctly but isn't valid OpenAPI 3.0.3 (no
+                # `null` type in that schema dialect) — allOf is the form
+                # that's both spec-valid and correctly nullable at runtime.
+                data:
+                  type: object
+                  allOf:
+                    - $ref: '../openapi.yaml#/components/schemas/PollResponse'
+                  nullable: true
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+answers:
+  post:
+    operationId: submitPollAnswer
+    summary: Submit poll answer.
+    tags: [polls]
+    description: >-
+      Shared by the dedicated Flow and the inline Vote/Response Control —
+      same schema, validation and mutation (06 doc "poll seam rule"). Path
+      is pollId + responseId; the question is identified in the body by
+      pollQuestionId.
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+      - in: path
+        name: responseId
+        required: true
+        schema: { type: string }
+      - in: query
+        name: pollQuestionId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/SubmitPollAnswerInput' }
+    responses:
+      '201':
+        description: Answer revision recorded
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/PollAnswer' }
+      '409':
+        description: allowRevision is false and a current answer already exists
+        content:
+          application/json:
+            schema: { $ref: '../openapi.yaml#/components/schemas/ErrorResponse' }
+
+completeResponse:
+  post:
+    operationId: completePollResponse
+    summary: Complete poll response.
+    tags: [polls]
+    parameters:
+      - in: path
+        name: pollId
+        required: true
+        schema: { type: string }
+      - in: path
+        name: responseId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Response marked COMPLETED
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/PollResponse' }
+      '400':
+        description: allowPartialCompletion is false and required questions are unanswered
+        content:
+          application/json:
+            schema: { $ref: '../openapi.yaml#/components/schemas/ErrorResponse' }

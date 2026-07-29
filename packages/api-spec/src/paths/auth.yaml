@@ -1,0 +1,141 @@
+register:
+  post:
+    operationId: register
+    summary: Register.
+    security: []
+    tags: [auth]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/RegisterInput' }
+    responses:
+      '201':
+        description: Registered — session token delivered via Set-Cookie (httpOnly)
+        headers:
+          Set-Cookie:
+            schema: { type: string }
+        content:
+          application/json:
+            schema: { $ref: '../openapi.yaml#/components/schemas/AuthResponse' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+login:
+  post:
+    operationId: login
+    summary: Login.
+    security: []
+    tags: [auth]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/LoginInput' }
+    responses:
+      '200':
+        description: Authenticated — session token delivered via Set-Cookie (httpOnly)
+        headers:
+          Set-Cookie:
+            schema: { type: string }
+        content:
+          application/json:
+            schema: { $ref: '../openapi.yaml#/components/schemas/AuthResponse' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+logout:
+  post:
+    operationId: logout
+    summary: Logout.
+    tags: [auth]
+    responses:
+      '200':
+        description: Logged out — clears session cookie
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+me:
+  get:
+    operationId: getCurrentUser
+    summary: Get current user.
+    tags: [auth]
+    responses:
+      '200':
+        description: Current user
+        content:
+          application/json:
+            schema: { $ref: '../openapi.yaml#/components/schemas/AuthResponse' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+  delete:
+    operationId: deleteCurrentUser
+    summary: Delete current user.
+    tags: [auth]
+    description: Account deletion — requires reauthentication per 02_PRODUCT_REQUIREMENTS.md "sensitive changes require reauthentication".
+    responses:
+      '200':
+        description: Account deleted
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+recover:
+  post:
+    operationId: requestAccountRecovery
+    summary: Request account recovery.
+    security: []
+    tags: [auth]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email]
+            properties:
+              email: { type: string, format: email }
+    responses:
+      '200':
+        description: Recovery email sent if the account exists (response is identical either way to avoid account enumeration)
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+recoverConfirm:
+  post:
+    operationId: confirmAccountRecovery
+    summary: Confirm account recovery.
+    security: []
+    tags: [auth]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [token, newPassword]
+            properties:
+              token: { type: string }
+              newPassword: { type: string, minLength: 8 }
+    responses:
+      '200':
+        description: Password reset — all existing sessions revoked
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }

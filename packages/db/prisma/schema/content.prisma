@@ -1,0 +1,146 @@
+// Posts, media and the topic taxonomy shared across positions, questions,
+// polls, debates and discovery.
+
+enum MediaKind {
+  IMAGE
+  AUDIO
+  VIDEO
+  FILE
+}
+
+enum MediaStatus {
+  UPLOADING
+  PROCESSING
+  READY
+  FAILED
+  REMOVED
+}
+
+enum ModerationState {
+  CLEAN
+  FLAGGED
+  UNDER_REVIEW
+  REMOVED
+}
+
+enum PostAuthorType {
+  CAMPAIGN
+  SYSTEM
+}
+
+enum PostKind {
+  TEXT
+  IMAGE
+  AUDIO
+  VIDEO
+  POLL_SHARE
+  DEBATE_ANNOUNCEMENT
+  PARTY_UPDATE
+  MILESTONE
+}
+
+// Shared audience-policy enum (02_PRODUCT_REQUIREMENTS.md "Privacy and
+// audience boundaries") — reused by Post, Poll, Endorsement, RiverItem.
+enum Visibility {
+  PUBLIC
+  AUTHENTICATED
+  PARTY_MEMBERS
+  CONVERSATION_PARTICIPANTS
+  MODERATORS
+  ADMINISTRATORS
+  SYSTEM_ONLY
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String?  @db.Text
+  parentId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  parent   Topic?  @relation("TopicHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children Topic[] @relation("TopicHierarchy")
+
+  positions        Position[]
+  questions        Question[]
+  postTopics       PostTopic[]
+  riverItemTopics  RiverItemTopic[]
+  debateChallenges DebateChallenge[]
+  debates          Debate[]
+
+  @@index([parentId])
+}
+
+model Media {
+  id              String          @id @default(cuid())
+  ownerId         String
+  kind            MediaKind
+  status          MediaStatus     @default(UPLOADING)
+  url             String?
+  thumbnailUrl    String?
+  durationSeconds Int?
+  width           Int?
+  height          Int?
+  captionsUrl     String?
+  transcriptUrl   String?
+  moderationState ModerationState @default(CLEAN)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  owner                  User        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  postMedia              PostMedia[]
+  messageAttachments     Message[]
+  portraitForCampaigns   Campaign[]  @relation("CampaignPortraitMedia")
+  introVideoForCampaigns Campaign[]  @relation("CampaignIntroVideoMedia")
+
+  @@index([ownerId])
+  @@index([status])
+}
+
+model Post {
+  id              String          @id @default(cuid())
+  authorType      PostAuthorType
+  campaignId      String?
+  body            String?         @db.Text
+  kind            PostKind
+  visibility      Visibility      @default(PUBLIC)
+  editedAt        DateTime?
+  moderationState ModerationState @default(CLEAN)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  deletedAt       DateTime?
+
+  campaign   Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  postMedia  PostMedia[]
+  postTopics PostTopic[]
+
+  @@index([campaignId, createdAt])
+  @@index([createdAt])
+}
+
+model PostMedia {
+  id      String @id @default(cuid())
+  postId  String
+  mediaId String
+  order   Int    @default(0)
+
+  post  Post  @relation(fields: [postId], references: [id], onDelete: Cascade)
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([postId, mediaId])
+  @@index([mediaId])
+}
+
+model PostTopic {
+  id      String @id @default(cuid())
+  postId  String
+  topicId String
+
+  post  Post  @relation(fields: [postId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  @@unique([postId, topicId])
+  @@index([topicId])
+}

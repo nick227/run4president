@@ -1,0 +1,86 @@
+collection:
+  post:
+    operationId: createPost
+    summary: Create post.
+    tags: [posts]
+    description: Same command backs full Form, compact composer, and Flow-embedded creation (04_FRONTEND_ARCHITECTURE.md "Shared mutation rule").
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreatePostInput' }
+    responses:
+      '201':
+        description: Post created
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Post' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+byId:
+  get:
+    operationId: getPost
+    summary: Get post.
+    security: []
+    tags: [posts]
+    parameters:
+      - in: path
+        name: postId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Post detail
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Post' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+  patch:
+    operationId: updatePost
+    summary: Update post.
+    tags: [posts]
+    parameters:
+      - in: path
+        name: postId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/UpdatePostInput' }
+    responses:
+      '200':
+        description: Updated
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Post' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+  delete:
+    operationId: deletePost
+    summary: Delete post.
+    tags: [posts]
+    parameters:
+      - in: path
+        name: postId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Soft-deleted (deletedAt set) — removed from River by the projection worker
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }

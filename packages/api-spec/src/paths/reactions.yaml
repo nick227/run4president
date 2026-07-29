@@ -1,0 +1,68 @@
+collection:
+  get:
+    operationId: listReactions
+    summary: List reactions.
+    security: []
+    tags: [reactions]
+    parameters:
+      - in: query
+        name: subjectType
+        required: true
+        schema: { type: string }
+      - in: query
+        name: subjectId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: One-touch responses on a subject
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Reaction' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+  post:
+    operationId: createReaction
+    summary: Create reaction.
+    tags: [reactions]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateReactionInput' }
+    responses:
+      '201':
+        description: Reaction recorded
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Reaction' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+byId:
+  delete:
+    operationId: deleteReaction
+    summary: Delete reaction.
+    tags: [reactions]
+    description: Undo — hard delete, not politically material history.
+    parameters:
+      - in: path
+        name: reactionId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Removed
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }

@@ -1,0 +1,54 @@
+collection:
+  get:
+    operationId: listPositions
+    summary: List positions.
+    security: []
+    tags: [positions]
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: All current positions for the campaign
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Position' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+byTopic:
+  put:
+    operationId: upsertPosition
+    summary: Upsert position.
+    tags: [positions]
+    description: Always inserts a new version row (isCurrent flip) — never overwrites prior wording.
+    parameters:
+      - in: path
+        name: campaignId
+        required: true
+        schema: { type: string }
+      - in: path
+        name: topicId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/UpsertPositionInput' }
+    responses:
+      '200':
+        description: New position version created
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Position' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }

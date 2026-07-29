@@ -1,0 +1,110 @@
+collection:
+  get:
+    operationId: listQuestions
+    summary: List questions.
+    tags: [questions]
+    description: Search/taxonomy access into the stock question bank — supports poll creation's question picker.
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - $ref: '../openapi.yaml#/components/parameters/SearchQuery'
+      - in: query
+        name: topicId
+        schema: { type: string }
+      - in: query
+        name: answerType
+        schema: { type: string }
+      - in: query
+        name: status
+        schema: { type: string, enum: [DRAFT, EDITORIAL_REVIEW, ACTIVE, REVISED, DEPRECATED, RESTRICTED] }
+      - in: query
+        name: locale
+        schema: { type: string }
+    responses:
+      '200':
+        description: Paginated question search results
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Question' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+  post:
+    operationId: createQuestion
+    summary: Create question.
+    security: [{ adminAuth: [] }]
+    tags: [questions]
+    description: Editorial-only. A code without an existing match mints a new question family; an existing code mints the next version.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateQuestionInput' }
+    responses:
+      '201':
+        description: Question version created
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Question' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+byId:
+  get:
+    operationId: getQuestion
+    summary: Get question.
+    tags: [questions]
+    parameters:
+      - in: path
+        name: questionId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Question detail
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Question' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+status:
+  patch:
+    operationId: updateQuestionStatus
+    summary: Update question status.
+    security: [{ adminAuth: [] }]
+    tags: [questions]
+    description: Editorial lifecycle transition (draft → editorial review → active → deprecated/restricted).
+    parameters:
+      - in: path
+        name: questionId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: { type: string, enum: [DRAFT, EDITORIAL_REVIEW, ACTIVE, REVISED, DEPRECATED, RESTRICTED] }
+    responses:
+      '200':
+        description: Status updated
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Question' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }

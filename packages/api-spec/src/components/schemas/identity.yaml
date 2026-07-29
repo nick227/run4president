@@ -1,0 +1,34 @@
+User:
+  type: object
+  required: [id, email, role, isVerified, createdAt]
+  properties:
+    id: { type: string }
+    email: { type: string, format: email }
+    role: { type: string, enum: [MEMBER, MODERATOR, ADMIN] }
+    isVerified: { type: boolean }
+    # Lets the client route onboarding (null) vs. dashboard (set)
+    # immediately after auth, with no follow-up "do I have a campaign" call.
+    campaignId: { type: string, nullable: true }
+    suspendedAt: { type: string, format: date-time, nullable: true }
+    createdAt: { type: string, format: date-time }
+
+RegisterInput:
+  type: object
+  required: [email, password]
+  properties:
+    email: { type: string, format: email }
+    password: { type: string, minLength: 8 }
+
+LoginInput:
+  type: object
+  required: [email, password]
+  properties:
+    email: { type: string, format: email }
+    password: { type: string }
+
+AuthResponse:
+  type: object
+  required: [data]
+  properties:
+    data: { $ref: './identity.yaml#/User' }
+  # Session token is delivered via Set-Cookie (httpOnly), never in the body.

@@ -1,0 +1,5462 @@
+openapi: 3.0.3
+info:
+  title: Run For President API
+  version: 0.0.1
+  license:
+    name: UNLICENSED
+servers:
+  - url: http://localhost:3001
+    description: Local dev
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+    description: Registration, login, session, account recovery and deletion.
+  - name: campaigns
+    description: Campaign lifecycle and the candidate headquarters record.
+  - name: positions
+    description: Versioned candidate positions on topics.
+  - name: posts
+    description: Candidate and system-published content.
+  - name: media
+    description: Upload issuance and durable media records for Capture and general upload.
+  - name: topics
+    description: Hierarchical taxonomy shared across posts, questions, polls, positions and debates.
+  - name: questions
+    description: The versioned stock question bank.
+  - name: polls
+    description: Poll definition, publication, participation and results.
+  - name: voting
+    description: Continuous candidate voting and eligibility.
+  - name: elections
+    description: Fixed-context elections, ballots and candidate admission.
+  - name: rankings
+    description: Day/month/year/all-time President rankings.
+  - name: parties
+    description: Party identity, membership and roles.
+  - name: endorsements
+    description: Explicit support relationships between a candidate and a member, party or organization.
+  - name: debates
+    description: Debate challenges and the scheduled/live/archived Debate lifecycle.
+  - name: conversations
+    description: Direct messaging inbox and threads.
+  - name: comments
+    description: Threaded discussion attached polymorphically to supported entities.
+  - name: reactions
+    description: One-touch responses, distinct from votes and comments.
+  - name: follows
+    description: Following a campaign, party, topic, poll or debate.
+  - name: notifications
+    description: The caller's notification feed.
+  - name: reports
+    description: User-submitted reports against content, users or events.
+  - name: moderation
+    description: The moderation queue and case actions — moderator/admin only.
+  - name: river
+    description: The authenticated home feed — reads the RiverItem projection only.
+  - name: search
+    description: Global, cross-resource search.
+  - name: drafts
+    description: Shared autosave/resume contract for Flow, Form and Capture.
+paths:
+  /auth/register:
+    post:
+      operationId: register
+      summary: Register.
+      security: []
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterInput'
+      responses:
+        '201':
+          description: Registered — session token delivered via Set-Cookie (httpOnly)
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /auth/login:
+    post:
+      operationId: login
+      summary: Login.
+      security: []
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+      responses:
+        '200':
+          description: Authenticated — session token delivered via Set-Cookie (httpOnly)
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Logout.
+      tags:
+        - auth
+      responses:
+        '200':
+          description: Logged out — clears session cookie
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      summary: Get current user.
+      tags:
+        - auth
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      operationId: deleteCurrentUser
+      summary: Delete current user.
+      tags:
+        - auth
+      description: Account deletion — requires reauthentication per 02_PRODUCT_REQUIREMENTS.md "sensitive changes require reauthentication".
+      responses:
+        '200':
+          description: Account deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/recover:
+    post:
+      operationId: requestAccountRecovery
+      summary: Request account recovery.
+      security: []
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Recovery email sent if the account exists (response is identical either way to avoid account enumeration)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /auth/recover/confirm:
+    post:
+      operationId: confirmAccountRecovery
+      summary: Confirm account recovery.
+      security: []
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - token
+                - newPassword
+              properties:
+                token:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Password reset — all existing sessions revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /campaigns:
+    get:
+      operationId: listCampaigns
+      summary: List campaigns.
+      security: []
+      tags:
+        - campaigns
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/SearchQuery'
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - DRAFT
+              - ACTIVE
+              - SUSPENDED_OWNER
+              - SUSPENDED_PLATFORM
+              - WITHDRAWN
+              - ARCHIVED
+        - in: query
+          name: partyId
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Candidate directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CampaignSummary'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createCampaign
+      summary: Create campaign.
+      tags:
+        - campaigns
+      description: Creates a draft Campaign — the final onboarding Flow step launches it via POST /campaigns/{campaignId}/launch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCampaignInput'
+      responses:
+        '201':
+          description: Draft campaign created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /campaigns/{campaignId}:
+    get:
+      operationId: getCampaign
+      summary: Get campaign.
+      security: []
+      tags:
+        - campaigns
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Candidate headquarters record
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateCampaign
+      summary: Update campaign.
+      tags:
+        - campaigns
+      description: Owner-mode inline edit — same command backs Form and inline-edit surfaces.
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCampaignInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /campaigns/{campaignId}/launch:
+    post:
+      operationId: launchCampaign
+      summary: Launch campaign.
+      tags:
+        - campaigns
+      description: Requires minimum identity fields and a 30s introduction video, unless an explicit skip policy is enabled.
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Campaign launched — status transitions to ACTIVE
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /campaigns/{campaignId}/suspend:
+    post:
+      operationId: suspendCampaign
+      summary: Suspend campaign.
+      tags:
+        - campaigns
+      description: Owner suspension only — sets status to SUSPENDED_OWNER and disables voting and new activity while preserving the public record. Platform suspension (SUSPENDED_PLATFORM) is a moderator/admin action taken via POST /moderation/cases/{caseId}/actions with actionType SUSPEND_CAMPAIGN, not this endpoint.
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Suspended
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /campaigns/{campaignId}/resume:
+    post:
+      operationId: resumeCampaign
+      summary: Resume campaign.
+      tags:
+        - campaigns
+      description: Reverses owner suspension (SUSPENDED_OWNER only) — a platform-suspended campaign requires moderator/admin action to resume.
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Resumed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /campaigns/{campaignId}/withdraw:
+    post:
+      operationId: withdrawCampaign
+      summary: Withdraw campaign.
+      tags:
+        - campaigns
+      description: Terminal state — historical record is preserved, not rewritten.
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Withdrawn
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /campaigns/{campaignId}/record:
+    get:
+      operationId: getCampaignTransparencyRecord
+      summary: Get campaign transparency record.
+      security: []
+      tags:
+        - campaigns
+      description: Readable summary with links to evidence — 03_UX_PAGE_AND_FLOW_INVENTORY.md "Transparency record".
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Transparency record
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TransparencyRecord'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /campaigns/{campaignId}/posts:
+    get:
+      operationId: listCampaignPosts
+      summary: List campaign posts.
+      security: []
+      tags:
+        - campaigns
+      description: Candidate activity Collection on the headquarters page.
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Campaign's posts, most recent first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Post'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /campaigns/{campaignId}/poll-responses:
+    get:
+      operationId: listCampaignPollResponses
+      summary: List campaign poll responses.
+      security: []
+      tags:
+        - campaigns
+      description: How this candidate answered various polls — a primary way to learn about them (02_PRODUCT_REQUIREMENTS.md). Only completed responses to PUBLIC-identityDisclosure, PUBLIC/AUTHENTICATED-visibility polls are ever returned — a response the respondent gave privately or pseudonymously is never attributed to them here, on their own profile or anywhere else.
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Publicly-attributable completed poll responses, most recently completed first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CampaignPollResponse'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /campaigns/{campaignId}/positions:
+    get:
+      operationId: listPositions
+      summary: List positions.
+      security: []
+      tags:
+        - positions
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: All current positions for the campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Position'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /campaigns/{campaignId}/positions/{topicId}:
+    put:
+      operationId: upsertPosition
+      summary: Upsert position.
+      tags:
+        - positions
+      description: Always inserts a new version row (isCurrent flip) — never overwrites prior wording.
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: topicId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertPositionInput'
+      responses:
+        '200':
+          description: New position version created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Position'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /posts:
+    post:
+      operationId: createPost
+      summary: Create post.
+      tags:
+        - posts
+      description: Same command backs full Form, compact composer, and Flow-embedded creation (04_FRONTEND_ARCHITECTURE.md "Shared mutation rule").
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePostInput'
+      responses:
+        '201':
+          description: Post created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Post'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /posts/{postId}:
+    get:
+      operationId: getPost
+      summary: Get post.
+      security: []
+      tags:
+        - posts
+      parameters:
+        - in: path
+          name: postId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Post detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Post'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updatePost
+      summary: Update post.
+      tags:
+        - posts
+      parameters:
+        - in: path
+          name: postId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePostInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Post'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      operationId: deletePost
+      summary: Delete post.
+      tags:
+        - posts
+      parameters:
+        - in: path
+          name: postId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Soft-deleted (deletedAt set) — removed from River by the projection worker
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /media/uploads:
+    post:
+      operationId: createMediaUpload
+      summary: Create media upload.
+      tags:
+        - media
+      description: Issues a Media row in UPLOADING state plus a scoped upload target. Shared by Capture (camera/mic/file) and general file upload.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMediaUploadInput'
+      responses:
+        '201':
+          description: Upload target issued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaUploadTarget'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /media/{mediaId}:
+    get:
+      operationId: getMedia
+      summary: Get media.
+      security: []
+      tags:
+        - media
+      parameters:
+        - in: path
+          name: mediaId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Media record, including current processing status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Media'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /media/{mediaId}/complete:
+    post:
+      operationId: completeMediaUpload
+      summary: Complete media upload.
+      tags:
+        - media
+      description: Called after the client finishes the direct upload — transitions Media to PROCESSING and enqueues transcode/thumbnail/caption/moderation work.
+      parameters:
+        - in: path
+          name: mediaId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Media'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /topics:
+    get:
+      operationId: listTopics
+      summary: List topics.
+      security: []
+      tags:
+        - topics
+      parameters:
+        - $ref: '#/components/parameters/SearchQuery'
+        - in: query
+          name: parentId
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Topic taxonomy (unpaginated — bounded reference list)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Topic'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /topics/{topicId}:
+    get:
+      operationId: getTopic
+      summary: Get topic.
+      security: []
+      tags:
+        - topics
+      parameters:
+        - in: path
+          name: topicId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Topic detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Topic'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /questions:
+    get:
+      operationId: listQuestions
+      summary: List questions.
+      tags:
+        - questions
+      description: Search/taxonomy access into the stock question bank — supports poll creation's question picker.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/SearchQuery'
+        - in: query
+          name: topicId
+          schema:
+            type: string
+        - in: query
+          name: answerType
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - DRAFT
+              - EDITORIAL_REVIEW
+              - ACTIVE
+              - REVISED
+              - DEPRECATED
+              - RESTRICTED
+        - in: query
+          name: locale
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated question search results
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Question'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createQuestion
+      summary: Create question.
+      security:
+        - adminAuth: []
+      tags:
+        - questions
+      description: Editorial-only. A code without an existing match mints a new question family; an existing code mints the next version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateQuestionInput'
+      responses:
+        '201':
+          description: Question version created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Question'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /questions/{questionId}:
+    get:
+      operationId: getQuestion
+      summary: Get question.
+      tags:
+        - questions
+      parameters:
+        - in: path
+          name: questionId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Question detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Question'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /questions/{questionId}/status:
+    patch:
+      operationId: updateQuestionStatus
+      summary: Update question status.
+      security:
+        - adminAuth: []
+      tags:
+        - questions
+      description: Editorial lifecycle transition (draft → editorial review → active → deprecated/restricted).
+      parameters:
+        - in: path
+          name: questionId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - DRAFT
+                    - EDITORIAL_REVIEW
+                    - ACTIVE
+                    - REVISED
+                    - DEPRECATED
+                    - RESTRICTED
+      responses:
+        '200':
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Question'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /polls:
+    get:
+      operationId: listPolls
+      summary: List polls.
+      security: []
+      tags:
+        - polls
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: ownerCampaignId
+          schema:
+            type: string
+        - in: query
+          name: ownerPartyId
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - DRAFT
+              - SCHEDULED
+              - ACTIVE
+              - CLOSED
+              - ARCHIVED
+              - CANCELED
+      responses:
+        '200':
+          description: Poll directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Poll'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createPoll
+      summary: Create poll.
+      tags:
+        - polls
+      description: Same command backs the poll-creation Flow and the admin/power-user Form.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePollInput'
+      responses:
+        '201':
+          description: Draft poll created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Poll'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /polls/by-slug/{slug}:
+    get:
+      operationId: getPollBySlug
+      summary: Get poll by stable slug.
+      security: []
+      tags:
+        - polls
+      description: Look up a well-known poll (e.g. political-direction) without a reseed-volatile id.
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Poll detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Poll'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /polls/{pollId}:
+    get:
+      operationId: getPoll
+      summary: Get poll.
+      security: []
+      tags:
+        - polls
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Poll detail with ordered, version-pinned questions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Poll'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updatePoll
+      summary: Update poll.
+      tags:
+        - polls
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePollInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Poll'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /polls/{pollId}/publish:
+    post:
+      operationId: publishPoll
+      summary: Publish poll.
+      tags:
+        - polls
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Published — status transitions to SCHEDULED or ACTIVE depending on startAt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Poll'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /polls/{pollId}/close:
+    post:
+      operationId: closePoll
+      summary: Close poll.
+      tags:
+        - polls
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Closed — no further responses accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Poll'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /polls/{pollId}/results:
+    get:
+      operationId: getPollResults
+      summary: Get poll results.
+      security: []
+      tags:
+        - polls
+      description: Result visibility (LIVE/ON_CLOSE/MANUAL) and anonymity are enforced server-side, not by hiding the button.
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Aggregated results, or 403 if not yet visible under this poll's resultVisibility policy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PollResults'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /polls/{pollId}/responses:
+    post:
+      operationId: startPollResponse
+      summary: Start poll response.
+      tags:
+        - polls
+      description: Get-or-create the caller's PollResponse for this poll — idempotent on (pollId, respondentId).
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId:
+                  type: string
+                  description: Idempotency key. Redundant with the natural (pollId, respondentId) uniqueness but kept for audit-trail consistency with other consequential commands.
+      responses:
+        '201':
+          description: Response started (or existing in-progress response returned)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PollResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /polls/{pollId}/responses/me:
+    get:
+      operationId: getMyPollResponse
+      summary: Get my poll response.
+      tags:
+        - polls
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The caller's response, including current answers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    allOf:
+                      - $ref: '#/components/schemas/PollResponse'
+                    nullable: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /polls/{pollId}/responses/{responseId}/answers:
+    post:
+      operationId: submitPollAnswer
+      summary: Submit poll answer.
+      tags:
+        - polls
+      description: Shared by the dedicated Flow and the inline Vote/Response Control — same schema, validation and mutation (06 doc "poll seam rule"). Path is pollId + responseId; the question is identified in the body by pollQuestionId.
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: responseId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: pollQuestionId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitPollAnswerInput'
+      responses:
+        '201':
+          description: Answer revision recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PollAnswer'
+        '409':
+          description: allowRevision is false and a current answer already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /polls/{pollId}/responses/{responseId}/complete:
+    post:
+      operationId: completePollResponse
+      summary: Complete poll response.
+      tags:
+        - polls
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: responseId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Response marked COMPLETED
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PollResponse'
+        '400':
+          description: allowPartialCompletion is false and required questions are unanswered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /campaigns/{campaignId}/votes:
+    post:
+      operationId: castCandidateVote
+      summary: Cast candidate vote.
+      tags:
+        - voting
+      description: Atomically resolves eligibility, campaign status, cooldown and trust policy server-side — a disabled client button is never the enforcement mechanism (06_VOTING_POLLING_AND_ELECTIONS.md).
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId:
+                  type: string
+                  description: Idempotency key for this vote attempt.
+      responses:
+        '201':
+          description: Vote accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CandidateVote'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/CooldownActive'
+  /campaigns/{campaignId}/votes/eligibility:
+    get:
+      operationId: getVoteEligibility
+      summary: Get vote eligibility.
+      tags:
+        - voting
+      description: Cooldown and next-eligible-time — same data shown in the headquarters hero vote action.
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current eligibility
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VoteEligibility'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /elections:
+    get:
+      operationId: listElections
+      summary: List elections.
+      security: []
+      tags:
+        - elections
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: kind
+          schema:
+            type: string
+            enum:
+              - PRESIDENTIAL_RANKING
+              - PARTY_LEADERSHIP
+        - in: query
+          name: partyId
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - SCHEDULED
+              - OPEN
+              - CLOSED
+              - CERTIFIED
+              - CANCELED
+      responses:
+        '200':
+          description: Elections list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Election'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /elections/current-president:
+    get:
+      operationId: getCurrentPresident
+      summary: Get current president.
+      security: []
+      tags:
+        - elections
+      description: The winner of the PRESIDENTIAL_RANKING term currently in progress, or — during a gap between terms — the most recently certified term's winner, who holds office until a new term formally starts. `data` is null if no presidential term has ever been seeded/run yet.
+      responses:
+        '200':
+          description: Current president, or null if no presidential term exists yet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    allOf:
+                      - $ref: '#/components/schemas/CurrentPresident'
+                    nullable: true
+  /elections/{electionId}:
+    get:
+      operationId: getElection
+      summary: Get election.
+      security: []
+      tags:
+        - elections
+      parameters:
+        - in: path
+          name: electionId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Election detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Election'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /elections/{electionId}/candidates:
+    get:
+      operationId: listElectionCandidates
+      summary: List election candidates.
+      security: []
+      tags:
+        - elections
+      description: For PARTY_LEADERSHIP, the admitted ballot — only these are votable via POST .../ballots. PRESIDENTIAL_RANKING has no admission step (see getCurrentPresident) and always returns an empty list here; use GET .../results instead to see who is actually running in a presidential term, derived from real votes rather than a roster.
+      parameters:
+        - in: path
+          name: electionId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Election candidates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ElectionCandidate'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /elections/{electionId}/ballots:
+    post:
+      operationId: castElectionBallot
+      summary: Cast election ballot.
+      tags:
+        - elections
+      description: One ballot per (electionId, voterId) — a resubmission is a CONFLICT, not silently overwritten.
+      parameters:
+        - in: path
+          name: electionId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CastBallotInput'
+      responses:
+        '201':
+          description: Ballot accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ElectionBallot'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /elections/{electionId}/results:
+    get:
+      operationId: getElectionResults
+      summary: Get election results.
+      security: []
+      tags:
+        - elections
+      description: Ranked candidates with vote tallies and the winner (rank 1). For PARTY_LEADERSHIP, tallies come from ElectionBallot/ElectionVote. For PRESIDENTIAL_RANKING, the term has no discrete ballot — tallies are the same continuous CandidateVote stream rankings.yaml aggregates, scoped to the election's [windowStart, windowEnd) term.
+      parameters:
+        - in: path
+          name: electionId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Election results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ElectionResults'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /rankings/{window}:
+    get:
+      operationId: getRankings
+      summary: Get rankings.
+      security: []
+      tags:
+        - rankings
+      description: President of the Day/Month/Year/All-Time. Live vs. finalized snapshots are distinguished by resultState.
+      parameters:
+        - in: path
+          name: window
+          required: true
+          schema:
+            type: string
+            enum:
+              - DAY
+              - MONTH
+              - YEAR
+              - ALL_TIME
+        - in: query
+          name: periodKey
+          schema:
+            type: string
+          description: Defaults to the current period for the given window.
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Ranked entries for the period
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RankingEntry'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /parties:
+    get:
+      operationId: listParties
+      summary: List parties.
+      security: []
+      tags:
+        - parties
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/SearchQuery'
+      responses:
+        '200':
+          description: Party directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Party'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createParty
+      summary: Create party.
+      tags:
+        - parties
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePartyInput'
+      responses:
+        '201':
+          description: Party created — creator becomes LEADER
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Party'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /parties/{partyId}:
+    get:
+      operationId: getParty
+      summary: Get party.
+      security: []
+      tags:
+        - parties
+      parameters:
+        - in: path
+          name: partyId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Party detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Party'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateParty
+      summary: Update party.
+      tags:
+        - parties
+      parameters:
+        - in: path
+          name: partyId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePartyInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Party'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /parties/{partyId}/memberships:
+    get:
+      operationId: listPartyMemberships
+      summary: List party memberships.
+      tags:
+        - parties
+      description: Member-mode content — visible per party permission policy.
+      parameters:
+        - in: path
+          name: partyId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - ACTIVE
+              - LEFT
+              - REMOVED
+      responses:
+        '200':
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PartyMembership'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: joinParty
+      summary: Join party.
+      tags:
+        - parties
+      parameters:
+        - in: path
+          name: partyId
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Joined
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PartyMembership'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /parties/{partyId}/memberships/me:
+    delete:
+      operationId: leaveParty
+      summary: Leave party.
+      tags:
+        - parties
+      parameters:
+        - in: path
+          name: partyId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Left the party
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /parties/{partyId}/memberships/{userId}:
+    patch:
+      operationId: updatePartyMembership
+      summary: Update party membership.
+      tags:
+        - parties
+      description: Leader/moderator-only role or status change for another member.
+      parameters:
+        - in: path
+          name: partyId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePartyMembershipInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PartyMembership'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /campaigns/{campaignId}/endorsements:
+    get:
+      operationId: listCampaignEndorsements
+      summary: List campaign endorsements.
+      security: []
+      tags:
+        - endorsements
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Endorsements received, active and revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Endorsement'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createEndorsement
+      summary: Create endorsement.
+      tags:
+        - endorsements
+      parameters:
+        - in: path
+          name: campaignId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEndorsementInput'
+      responses:
+        '201':
+          description: Endorsement recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Endorsement'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /endorsements/{endorsementId}:
+    delete:
+      operationId: revokeEndorsement
+      summary: Revoke endorsement.
+      tags:
+        - endorsements
+      description: Sets revokedAt — the endorsement row persists (05_DOMAIN_MODEL.md "Deletion and historical integrity").
+      parameters:
+        - in: path
+          name: endorsementId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Endorsement'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /debate-challenges:
+    get:
+      operationId: listDebateChallenges
+      summary: List debate challenges.
+      tags:
+        - debates
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: campaignId
+          schema:
+            type: string
+          description: Challenges where this campaign is initiator or invitee.
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - DRAFT
+              - SENT
+              - ACCEPTED
+              - DECLINED
+              - COUNTERED
+              - EXPIRED
+              - WITHDRAWN
+              - CONVERTED
+      responses:
+        '200':
+          description: Debate challenges
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DebateChallenge'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createDebateChallenge
+      summary: Create debate challenge.
+      tags:
+        - debates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDebateChallengeInput'
+      responses:
+        '201':
+          description: Challenge sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DebateChallenge'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /debate-challenges/{challengeId}:
+    get:
+      operationId: getDebateChallenge
+      summary: Get debate challenge.
+      tags:
+        - debates
+      parameters:
+        - in: path
+          name: challengeId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Challenge detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DebateChallenge'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /debate-challenges/{challengeId}/respond:
+    post:
+      operationId: respondToDebateChallenge
+      summary: Respond to debate challenge.
+      tags:
+        - debates
+      description: Accepted terms create or link the Debate entity; countering keeps the challenge open with revised terms.
+      parameters:
+        - in: path
+          name: challengeId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RespondToChallengeInput'
+      responses:
+        '200':
+          description: Response recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DebateChallenge'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /debates:
+    get:
+      operationId: listDebates
+      summary: List debates.
+      security: []
+      tags:
+        - debates
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: campaignId
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - SCHEDULED
+              - LIVE
+              - INTERRUPTED
+              - COMPLETED
+              - ARCHIVED
+              - CANCELED
+      responses:
+        '200':
+          description: Debate directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Debate'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /debates/{debateId}:
+    get:
+      operationId: getDebate
+      summary: Get debate.
+      security: []
+      tags:
+        - debates
+      description: Scheduled mode is a Record composition; Live mode layers Session state on top of this same entity.
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Debate detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Debate'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /debates/{debateId}/start:
+    post:
+      operationId: startDebate
+      summary: Start debate.
+      tags:
+        - debates
+      description: Server-authoritative transition to LIVE — clients display synchronized state, never drive it.
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Debate'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /debates/{debateId}/pause:
+    post:
+      operationId: pauseDebate
+      summary: Pause debate.
+      tags:
+        - debates
+      description: Moderator-only — transitions to INTERRUPTED.
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paused
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Debate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /debates/{debateId}/complete:
+    post:
+      operationId: completeDebate
+      summary: Complete debate.
+      tags:
+        - debates
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Completed — transcript becomes read-only and permanently paginated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Debate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /debates/{debateId}/transcript:
+    get:
+      operationId: getDebateTranscript
+      summary: Get debate transcript.
+      security: []
+      tags:
+        - debates
+      description: Same Message Collection implementation used by live Session history, rendered read-only.
+      parameters:
+        - in: path
+          name: debateId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated transcript
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Message'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /conversations:
+    get:
+      operationId: listConversations
+      summary: List conversations.
+      tags:
+        - conversations
+      description: Messaging inbox Collection.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Conversations the caller participates in, most recent activity first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Conversation'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createConversation
+      summary: Create conversation.
+      tags:
+        - conversations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConversationInput'
+      responses:
+        '201':
+          description: Conversation created, or the existing canonical DM thread for this pair
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /conversations/{conversationId}:
+    get:
+      operationId: getConversation
+      summary: Get conversation.
+      tags:
+        - conversations
+      parameters:
+        - in: path
+          name: conversationId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Conversation detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /conversations/{conversationId}/messages:
+    get:
+      operationId: listMessages
+      summary: List messages.
+      tags:
+        - conversations
+      description: Cursor is the channel sequence — reconnect requests messages after the last confirmed sequence.
+      parameters:
+        - in: path
+          name: conversationId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated message history
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Message'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: sendMessage
+      summary: Send message.
+      tags:
+        - conversations
+      description: Server assigns durable id + channel sequence; client reconciles against its optimistic clientId.
+      parameters:
+        - in: path
+          name: conversationId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageInput'
+      responses:
+        '201':
+          description: Message accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Message'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /conversations/{conversationId}/read:
+    post:
+      operationId: markConversationRead
+      summary: Mark conversation read.
+      tags:
+        - conversations
+      parameters:
+        - in: path
+          name: conversationId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkReadInput'
+      responses:
+        '200':
+          description: Read cursor advanced
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /conversations/{conversationId}/block:
+    post:
+      operationId: blockConversation
+      summary: Block conversation.
+      tags:
+        - conversations
+      description: Prevents new messages and invitations immediately; existing history follows documented retention policy.
+      parameters:
+        - in: path
+          name: conversationId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Blocked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /comments:
+    get:
+      operationId: listComments
+      summary: List comments.
+      security: []
+      tags:
+        - comments
+      description: Same Comment entity model reused across posts, candidates, polls, parties, media and archived debates.
+      parameters:
+        - in: query
+          name: subjectType
+          required: true
+          schema:
+            type: string
+            enum:
+              - POST
+              - CAMPAIGN
+              - POLL
+              - PARTY
+              - MEDIA
+              - DEBATE_ARCHIVE
+        - in: query
+          name: subjectId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated, threaded comments
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Comment'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createComment
+      summary: Create comment.
+      tags:
+        - comments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentInput'
+      responses:
+        '201':
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Comment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /comments/{commentId}:
+    delete:
+      operationId: deleteComment
+      summary: Delete comment.
+      tags:
+        - comments
+      parameters:
+        - in: path
+          name: commentId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Soft-deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /reactions:
+    get:
+      operationId: listReactions
+      summary: List reactions.
+      security: []
+      tags:
+        - reactions
+      parameters:
+        - in: query
+          name: subjectType
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: subjectId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One-touch responses on a subject
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Reaction'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createReaction
+      summary: Create reaction.
+      tags:
+        - reactions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReactionInput'
+      responses:
+        '201':
+          description: Reaction recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Reaction'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /reactions/{reactionId}:
+    delete:
+      operationId: deleteReaction
+      summary: Delete reaction.
+      tags:
+        - reactions
+      description: Undo — hard delete, not politically material history.
+      parameters:
+        - in: path
+          name: reactionId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /follows:
+    get:
+      operationId: listFollows
+      summary: List follows.
+      tags:
+        - follows
+      parameters:
+        - in: query
+          name: targetType
+          schema:
+            type: string
+            enum:
+              - CAMPAIGN
+              - PARTY
+              - TOPIC
+              - POLL
+              - DEBATE
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The caller's follows
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Follow'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createFollow
+      summary: Create follow.
+      tags:
+        - follows
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFollowInput'
+      responses:
+        '201':
+          description: Following
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Follow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /follows/{followId}:
+    delete:
+      operationId: deleteFollow
+      summary: Delete follow.
+      tags:
+        - follows
+      parameters:
+        - in: path
+          name: followId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Unfollowed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /notifications:
+    get:
+      operationId: listNotifications
+      summary: List notifications.
+      tags:
+        - notifications
+      description: Collection in overlay or full-page mode — same query backs both.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: unreadOnly
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Notifications, grouped by groupKey where applicable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /notifications/read:
+    post:
+      operationId: markNotificationsRead
+      summary: Mark notifications read.
+      tags:
+        - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notificationIds:
+                  type: array
+                  items:
+                    type: string
+                  description: Omit to mark all as read.
+      responses:
+        '200':
+          description: Marked read
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /notifications/unread-count:
+    get:
+      operationId: getUnreadNotificationCount
+      summary: Get unread notification count.
+      tags:
+        - notifications
+      responses:
+        '200':
+          description: Unread count for the nav badge
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      count:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /reports:
+    post:
+      operationId: createReport
+      summary: Create report.
+      tags:
+        - reports
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReportInput'
+      responses:
+        '201':
+          description: Report filed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Report'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /moderation/cases:
+    get:
+      operationId: listModerationCases
+      summary: List moderation cases.
+      security:
+        - adminAuth: []
+      tags:
+        - moderation
+      description: Moderation Queue Collection in moderation mode.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - OPEN
+              - IN_REVIEW
+              - ACTION_TAKEN
+              - DISMISSED
+              - APPEALED
+              - APPEAL_RESOLVED
+        - in: query
+          name: priority
+          schema:
+            type: string
+            enum:
+              - LOW
+              - NORMAL
+              - HIGH
+              - URGENT
+        - in: query
+          name: assignedToId
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Moderation queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationCase'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /moderation/cases/{caseId}:
+    get:
+      operationId: getModerationCase
+      summary: Get moderation case.
+      security:
+        - adminAuth: []
+      tags:
+        - moderation
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Case detail, including linked reports and prior actions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCase'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /moderation/cases/{caseId}/actions:
+    post:
+      operationId: createModerationAction
+      summary: Create moderation action.
+      security:
+        - adminAuth: []
+      tags:
+        - moderation
+      description: Every intervention records actor, reason, timestamp and audit event.
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateModerationActionInput'
+      responses:
+        '201':
+          description: Action applied
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCase'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /river:
+    get:
+      operationId: getRiver
+      summary: Get river.
+      tags:
+        - river
+      description: Reads only the RiverItem projection — never assembles the feed by joining source tables (02_PRODUCT_REQUIREMENTS.md "River"). Supports mixed entity types, cursor pagination, ranking and filters.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: topicId
+          schema:
+            type: string
+        - in: query
+          name: partyId
+          schema:
+            type: string
+        - in: query
+          name: renderKind
+          schema:
+            type: string
+      responses:
+        '200':
+          description: River page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RiverItem'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /search:
+    get:
+      operationId: search
+      summary: Search.
+      security: []
+      tags:
+        - search
+      description: Global, cross-resource search. Ranking must follow documented, auditable neutrality safeguards (11_SECURITY_PRIVACY_AND_GOVERNANCE.md).
+      parameters:
+        - $ref: '#/components/parameters/SearchQuery'
+        - in: query
+          name: type
+          schema:
+            type: string
+          description: Comma-separated resource types, e.g. "campaigns,parties,polls,debates,topics,questions,posts".
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Mixed-type search results
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - type
+                        - id
+                      properties:
+                        type:
+                          type: string
+                        id:
+                          type: string
+                        summary:
+                          type: object
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+  /drafts:
+    get:
+      operationId: listDrafts
+      summary: List drafts.
+      tags:
+        - drafts
+      description: Shared draft contract for Flow, Form, compact composer and Capture (02_PRODUCT_REQUIREMENTS.md "Drafts and autosave").
+      parameters:
+        - in: query
+          name: context
+          schema:
+            type: string
+            enum:
+              - ONBOARDING
+              - POST_COMPOSER
+              - POLL_CREATION
+              - PARTY_CREATION
+              - DEBATE_SCHEDULING
+              - REPORT
+              - CAPTURE
+      responses:
+        '200':
+          description: The caller's unpublished, unexpired drafts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        context:
+                          type: string
+                        revisionId:
+                          type: string
+                        state:
+                          type: object
+                        expiresAt:
+                          type: string
+                          format: date-time
+                          nullable: true
+                        updatedAt:
+                          type: string
+                          format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: saveDraft
+      summary: Save draft.
+      tags:
+        - drafts
+      description: Autosave — upserts by (ownerId, context, revisionId).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - context
+                - revisionId
+                - state
+              properties:
+                context:
+                  type: string
+                  enum:
+                    - ONBOARDING
+                    - POST_COMPOSER
+                    - POLL_CREATION
+                    - PARTY_CREATION
+                    - DEBATE_SCHEDULING
+                    - REPORT
+                    - CAPTURE
+                revisionId:
+                  type: string
+                state:
+                  type: object
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /drafts/{draftId}:
+    get:
+      operationId: getDraft
+      summary: Get draft.
+      tags:
+        - drafts
+      parameters:
+        - in: path
+          name: draftId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Draft state, for Flow/Form resume
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      context:
+                        type: string
+                      state:
+                        type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: discardDraft
+      summary: Discard draft.
+      tags:
+        - drafts
+      parameters:
+        - in: path
+          name: draftId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Discarded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Session auth is primarily an httpOnly cookie (see packages/sdk client.ts); this scheme documents the Bearer fallback used by native app contexts and accepted by the same server-side check.
+    adminAuth:
+      type: http
+      scheme: bearer
+      description: Same session mechanism as bearerAuth, plus a server-side role check for ADMIN/MODERATOR.
+  parameters:
+    Cursor:
+      in: query
+      name: cursor
+      schema:
+        type: string
+      description: Opaque cursor returned by the previous page's meta.nextCursor.
+    Limit:
+      in: query
+      name: limit
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    SearchQuery:
+      in: query
+      name: q
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+      description: Simple text search within this resource.
+  responses:
+    Unauthorized:
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Authenticated but not permitted to perform this action
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource does not exist, or is not visible to the caller
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Stale version, duplicate request, or a state transition that is no longer valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CooldownActive:
+      description: Vote-like action rejected because the actor is inside a cooldown or eligibility window. The error body's `code` is COOLDOWN_ACTIVE or ELIGIBILITY_FAILED; internal risk/trust reasoning is never included (11_SECURITY_PRIVACY_AND_GOVERNANCE.md).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationFailed:
+      description: Request body failed schema or business-rule validation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+          description: Stable machine code — see 10_API_EVENT_AND_DATA_CONTRACTS.md "Error contract".
+          enum:
+            - VALIDATION_FAILED
+            - UNAUTHENTICATED
+            - UNAUTHORIZED
+            - NOT_FOUND
+            - CONFLICT
+            - COOLDOWN_ACTIVE
+            - ELIGIBILITY_FAILED
+            - RATE_LIMITED
+            - UNDER_REVIEW
+            - TEMPORARILY_UNAVAILABLE
+            - DEPENDENCY_FAILED
+    PaginatedMeta:
+      type: object
+      required:
+        - hasMore
+        - nextCursor
+      properties:
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+          nullable: true
+    User:
+      type: object
+      required:
+        - id
+        - email
+        - role
+        - isVerified
+        - createdAt
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+            - MEMBER
+            - MODERATOR
+            - ADMIN
+        isVerified:
+          type: boolean
+        campaignId:
+          type: string
+          nullable: true
+        suspendedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    RegisterInput:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+    LoginInput:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    AuthResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/User'
+    Campaign:
+      allOf:
+        - $ref: '#/components/schemas/CampaignSummary'
+        - type: object
+          required:
+            - ownerId
+            - version
+            - createdAt
+            - updatedAt
+          properties:
+            ownerId:
+              type: string
+            statement:
+              type: string
+              nullable: true
+            introVideoMediaUrl:
+              type: string
+              nullable: true
+            launchedAt:
+              type: string
+              format: date-time
+              nullable: true
+            suspendedAt:
+              type: string
+              format: date-time
+              nullable: true
+            withdrawnAt:
+              type: string
+              format: date-time
+              nullable: true
+            version:
+              type: integer
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+    CampaignSummary:
+      type: object
+      required:
+        - id
+        - handle
+        - publicName
+        - status
+        - verificationStatus
+      description: Lean shape for directories and River cards — no positions/record.
+      properties:
+        id:
+          type: string
+        handle:
+          type: string
+        publicName:
+          type: string
+        slogan:
+          type: string
+          nullable: true
+        location:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - ACTIVE
+            - SUSPENDED_OWNER
+            - SUSPENDED_PLATFORM
+            - WITHDRAWN
+            - ARCHIVED
+        verificationStatus:
+          type: string
+          enum:
+            - NONE
+            - PENDING
+            - VERIFIED
+        currentPartyId:
+          type: string
+          nullable: true
+        portraitMediaUrl:
+          type: string
+          nullable: true
+    CreateCampaignInput:
+      type: object
+      required:
+        - handle
+        - publicName
+      properties:
+        handle:
+          type: string
+          minLength: 3
+          maxLength: 40
+          pattern: ^[a-z0-9-]+$
+        publicName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        location:
+          type: string
+          maxLength: 120
+    UpdateCampaignInput:
+      type: object
+      required:
+        - version
+      description: version must match the current Campaign.version (optimistic concurrency).
+      properties:
+        publicName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        statement:
+          type: string
+          maxLength: 4000
+        slogan:
+          type: string
+          maxLength: 140
+        location:
+          type: string
+          maxLength: 120
+        portraitMediaId:
+          type: string
+          nullable: true
+        introVideoMediaId:
+          type: string
+          nullable: true
+        version:
+          type: integer
+    TransparencyRecord:
+      type: object
+      required:
+        - campaignId
+        - generatedAt
+      properties:
+        campaignId:
+          type: string
+        partyAffiliationHistory:
+          type: array
+          items:
+            type: object
+            properties:
+              partyId:
+                type: string
+              startAt:
+                type: string
+                format: date-time
+              endAt:
+                type: string
+                format: date-time
+                nullable: true
+        endorsementIds:
+          type: array
+          items:
+            type: string
+    CampaignPollResponse:
+      type: object
+      required:
+        - pollId
+        - pollOwnerType
+        - completedAt
+        - answers
+      properties:
+        pollId:
+          type: string
+        pollSlug:
+          type: string
+          nullable: true
+        pollPurpose:
+          type: string
+          nullable: true
+        pollOwnerType:
+          type: string
+          enum:
+            - PLATFORM
+            - CAMPAIGN
+            - PARTY
+        completedAt:
+          type: string
+          format: date-time
+        answers:
+          type: array
+          items:
+            type: object
+            required:
+              - pollQuestionId
+              - valueJson
+            properties:
+              pollQuestionId:
+                type: string
+              wording:
+                type: string
+                nullable: true
+              answerType:
+                type: string
+                nullable: true
+              options:
+                type: array
+                nullable: true
+                items:
+                  type: object
+                  required:
+                    - value
+                    - label
+                  properties:
+                    value:
+                      type: string
+                    label:
+                      type: string
+              valueJson: {}
+        completedPollIds:
+          type: array
+          items:
+            type: string
+        debateIds:
+          type: array
+          items:
+            type: string
+        rankingSummary:
+          type: object
+          nullable: true
+          properties:
+            day:
+              $ref: '#/components/schemas/RankingEntry'
+            month:
+              $ref: '#/components/schemas/RankingEntry'
+            year:
+              $ref: '#/components/schemas/RankingEntry'
+            allTime:
+              $ref: '#/components/schemas/RankingEntry'
+        generatedAt:
+          type: string
+          format: date-time
+    Position:
+      type: object
+      required:
+        - id
+        - campaignId
+        - topicId
+        - version
+        - statement
+        - isCurrent
+        - createdAt
+      properties:
+        id:
+          type: string
+        campaignId:
+          type: string
+        topicId:
+          type: string
+        version:
+          type: integer
+        statement:
+          type: string
+        evidenceUrls:
+          type: array
+          items:
+            type: string
+        isCurrent:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    UpsertPositionInput:
+      type: object
+      required:
+        - topicId
+        - statement
+      description: Always creates a new version row — see 05_DOMAIN_MODEL.md transparency model.
+      properties:
+        topicId:
+          type: string
+        statement:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        evidenceUrls:
+          type: array
+          items:
+            type: string
+    Post:
+      type: object
+      required:
+        - id
+        - authorType
+        - kind
+        - visibility
+        - moderationState
+        - createdAt
+      properties:
+        id:
+          type: string
+        authorType:
+          type: string
+          enum:
+            - CAMPAIGN
+            - SYSTEM
+        campaignId:
+          type: string
+          nullable: true
+        body:
+          type: string
+          nullable: true
+        kind:
+          type: string
+          enum:
+            - TEXT
+            - IMAGE
+            - AUDIO
+            - VIDEO
+            - POLL_SHARE
+            - DEBATE_ANNOUNCEMENT
+            - PARTY_UPDATE
+            - MILESTONE
+        visibility:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - CONVERSATION_PARTICIPANTS
+            - MODERATORS
+            - ADMINISTRATORS
+            - SYSTEM_ONLY
+        mediaIds:
+          type: array
+          items:
+            type: string
+        topicIds:
+          type: array
+          items:
+            type: string
+        editedAt:
+          type: string
+          format: date-time
+          nullable: true
+        moderationState:
+          type: string
+          enum:
+            - CLEAN
+            - FLAGGED
+            - UNDER_REVIEW
+            - REMOVED
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreatePostInput:
+      type: object
+      required:
+        - body
+        - kind
+      description: Same command backs the full Form, compact composer, and Flow-embedded post creation.
+      properties:
+        campaignId:
+          type: string
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        kind:
+          type: string
+          enum:
+            - TEXT
+            - IMAGE
+            - AUDIO
+            - VIDEO
+            - POLL_SHARE
+            - PARTY_UPDATE
+        visibility:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - CONVERSATION_PARTICIPANTS
+            - MODERATORS
+            - ADMINISTRATORS
+            - SYSTEM_ONLY
+        mediaIds:
+          type: array
+          items:
+            type: string
+        topicIds:
+          type: array
+          items:
+            type: string
+    UpdatePostInput:
+      type: object
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        visibility:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - CONVERSATION_PARTICIPANTS
+            - MODERATORS
+            - ADMINISTRATORS
+            - SYSTEM_ONLY
+    Media:
+      type: object
+      required:
+        - id
+        - kind
+        - status
+        - moderationState
+        - createdAt
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - IMAGE
+            - AUDIO
+            - VIDEO
+            - FILE
+        status:
+          type: string
+          enum:
+            - UPLOADING
+            - PROCESSING
+            - READY
+            - FAILED
+            - REMOVED
+        url:
+          type: string
+          nullable: true
+        thumbnailUrl:
+          type: string
+          nullable: true
+        durationSeconds:
+          type: integer
+          nullable: true
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+        captionsUrl:
+          type: string
+          nullable: true
+        transcriptUrl:
+          type: string
+          nullable: true
+        moderationState:
+          type: string
+          enum:
+            - CLEAN
+            - FLAGGED
+            - UNDER_REVIEW
+            - REMOVED
+        createdAt:
+          type: string
+          format: date-time
+    CreateMediaUploadInput:
+      type: object
+      required:
+        - kind
+        - filename
+        - contentType
+      description: Issues a Media row in UPLOADING state plus a scoped upload target — API payloads reference media entities, never raw local paths (10_API_EVENT_AND_DATA_CONTRACTS.md "File and media references").
+      properties:
+        kind:
+          type: string
+          enum:
+            - IMAGE
+            - AUDIO
+            - VIDEO
+            - FILE
+        filename:
+          type: string
+        contentType:
+          type: string
+    MediaUploadTarget:
+      type: object
+      required:
+        - mediaId
+        - uploadUrl
+        - method
+      properties:
+        mediaId:
+          type: string
+        uploadUrl:
+          type: string
+        method:
+          type: string
+          enum:
+            - PUT
+            - POST
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+    Topic:
+      type: object
+      required:
+        - id
+        - slug
+        - name
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        parentId:
+          type: string
+          nullable: true
+    Question:
+      type: object
+      required:
+        - id
+        - code
+        - version
+        - wording
+        - answerType
+        - status
+        - locale
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        version:
+          type: integer
+        wording:
+          type: string
+        answerType:
+          type: string
+          enum:
+            - SINGLE_CHOICE
+            - MULTIPLE_CHOICE
+            - YES_NO
+            - SCALE
+            - RANKING
+            - SHORT_TEXT
+            - LONG_TEXT
+            - NUMERIC
+            - CANDIDATE_PICKER
+            - PARTY_PICKER
+            - TOPIC_PICKER
+        options:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              value:
+                type: string
+              label:
+                type: string
+        topicId:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - EDITORIAL_REVIEW
+            - ACTIVE
+            - REVISED
+            - DEPRECATED
+            - RESTRICTED
+        locale:
+          type: string
+        usageCount:
+          type: integer
+    CreateQuestionInput:
+      type: object
+      required:
+        - wording
+        - answerType
+      description: Creates a new Question version. Editing wording never mutates a prior version.
+      properties:
+        code:
+          type: string
+          description: Omit to mint a new question family; provide to version an existing one.
+        wording:
+          type: string
+          minLength: 1
+          maxLength: 500
+        answerType:
+          type: string
+          enum:
+            - SINGLE_CHOICE
+            - MULTIPLE_CHOICE
+            - YES_NO
+            - SCALE
+            - RANKING
+            - SHORT_TEXT
+            - LONG_TEXT
+            - NUMERIC
+            - CANDIDATE_PICKER
+            - PARTY_PICKER
+            - TOPIC_PICKER
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              value:
+                type: string
+              label:
+                type: string
+        topicId:
+          type: string
+        locale:
+          type: string
+          default: en
+    Poll:
+      type: object
+      required:
+        - id
+        - ownerType
+        - audience
+        - visibility
+        - identityDisclosure
+        - status
+        - version
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+          nullable: true
+          description: Stable handle for well-known polls (e.g. political-direction). Null for ordinary polls.
+        ownerType:
+          type: string
+          enum:
+            - PLATFORM
+            - CAMPAIGN
+            - PARTY
+        ownerCampaignId:
+          type: string
+          nullable: true
+        ownerPartyId:
+          type: string
+          nullable: true
+        debateId:
+          type: string
+          nullable: true
+        purpose:
+          type: string
+          nullable: true
+        audience:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - INVITE_ONLY
+        visibility:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - CONVERSATION_PARTICIPANTS
+            - MODERATORS
+            - ADMINISTRATORS
+            - SYSTEM_ONLY
+        identityDisclosure:
+          type: string
+          enum:
+            - PUBLIC
+            - PRIVATE_TO_PLATFORM
+            - PSEUDONYMOUS
+        startAt:
+          type: string
+          format: date-time
+          nullable: true
+        endAt:
+          type: string
+          format: date-time
+          nullable: true
+        allowPartialCompletion:
+          type: boolean
+        allowRevision:
+          type: boolean
+        resultVisibility:
+          type: string
+          enum:
+            - LIVE
+            - ON_CLOSE
+            - MANUAL
+        methodologyVersion:
+          type: string
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - SCHEDULED
+            - ACTIVE
+            - CLOSED
+            - ARCHIVED
+            - CANCELED
+        version:
+          type: integer
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PollQuestion'
+    CreatePollInput:
+      type: object
+      required:
+        - ownerType
+        - questions
+      description: Same command backs the poll-creation Flow and the admin Form.
+      properties:
+        ownerType:
+          type: string
+          enum:
+            - PLATFORM
+            - CAMPAIGN
+            - PARTY
+        ownerCampaignId:
+          type: string
+        ownerPartyId:
+          type: string
+        purpose:
+          type: string
+          maxLength: 2000
+        slug:
+          type: string
+          maxLength: 64
+          pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+          description: Optional stable handle for well-known platform polls.
+        audience:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - INVITE_ONLY
+        identityDisclosure:
+          type: string
+          enum:
+            - PUBLIC
+            - PRIVATE_TO_PLATFORM
+            - PSEUDONYMOUS
+        allowPartialCompletion:
+          type: boolean
+          default: true
+        allowRevision:
+          type: boolean
+          default: false
+        resultVisibility:
+          type: string
+          enum:
+            - LIVE
+            - ON_CLOSE
+            - MANUAL
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        questions:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required:
+              - questionVersionId
+              - order
+            properties:
+              questionVersionId:
+                type: string
+                description: Question.id — each row IS one immutable version.
+              order:
+                type: integer
+              config:
+                type: object
+                additionalProperties: true
+    UpdatePollInput:
+      type: object
+      required:
+        - version
+      properties:
+        purpose:
+          type: string
+          maxLength: 2000
+        audience:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - INVITE_ONLY
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    PollQuestion:
+      type: object
+      required:
+        - id
+        - pollId
+        - questionVersionId
+        - order
+      properties:
+        id:
+          type: string
+        pollId:
+          type: string
+        questionVersionId:
+          type: string
+        order:
+          type: integer
+        question:
+          $ref: '#/components/schemas/Question'
+    PollResponse:
+      type: object
+      required:
+        - id
+        - pollId
+        - respondentId
+        - status
+        - startedAt
+      properties:
+        id:
+          type: string
+        pollId:
+          type: string
+        respondentId:
+          type: string
+        policyVersion:
+          type: string
+          nullable: true
+          description: Set only for polls with a real eligibility policy — mirrors assuranceTier's optionality.
+        status:
+          type: string
+          enum:
+            - IN_PROGRESS
+            - COMPLETED
+            - ABANDONED
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PollAnswer'
+    PollAnswer:
+      type: object
+      required:
+        - id
+        - pollResponseId
+        - pollQuestionId
+        - revision
+        - valueJson
+        - isCurrent
+        - createdAt
+      properties:
+        id:
+          type: string
+        pollResponseId:
+          type: string
+        pollQuestionId:
+          type: string
+        revision:
+          type: integer
+        valueJson: {}
+        isCurrent:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    SubmitPollAnswerInput:
+      type: object
+      required:
+        - valueJson
+      description: Inserts a new PollAnswer revision. If allowRevision is false and a current answer already exists for this question, the command rejects with CONFLICT rather than silently overwriting.
+      properties:
+        requestId:
+          type: string
+          description: Idempotency key — protects a revision insert against a retried request creating a spurious extra revision.
+        valueJson: {}
+    PollResults:
+      type: object
+      required:
+        - pollId
+        - resultState
+        - methodologyVersion
+        - generatedAt
+      properties:
+        pollId:
+          type: string
+        resultState:
+          type: string
+          enum:
+            - LIVE_PROVISIONAL
+            - DELAYED_PROVISIONAL
+            - UNDER_REVIEW
+            - ADJUSTED
+            - CERTIFIED
+            - ARCHIVED
+        methodologyVersion:
+          type: string
+        sampleSize:
+          type: integer
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              pollQuestionId:
+                type: string
+              tally:
+                type: object
+                additionalProperties: true
+        generatedAt:
+          type: string
+          format: date-time
+    CandidateVote:
+      type: object
+      required:
+        - id
+        - voterId
+        - campaignId
+        - decision
+        - assuranceTier
+        - policyVersion
+        - createdAt
+      properties:
+        id:
+          type: string
+        voterId:
+          type: string
+        campaignId:
+          type: string
+        decision:
+          type: string
+          enum:
+            - ACCEPTED
+            - REJECTED
+        rejectionReason:
+          type: string
+          nullable: true
+        assuranceTier:
+          type: string
+          enum:
+            - LOW
+            - STANDARD
+            - ELEVATED
+            - HIGH
+        policyVersion:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        nextEligibleAt:
+          type: string
+          format: date-time
+          nullable: true
+        cooldownSeconds:
+          type: integer
+          nullable: true
+    VoteEligibility:
+      type: object
+      required:
+        - campaignId
+        - canVoteNow
+      properties:
+        campaignId:
+          type: string
+        canVoteNow:
+          type: boolean
+        nextEligibleAt:
+          type: string
+          format: date-time
+          nullable: true
+        cooldownSeconds:
+          type: integer
+          nullable: true
+    Election:
+      type: object
+      required:
+        - id
+        - kind
+        - windowStart
+        - windowEnd
+        - status
+        - resultState
+        - version
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - PRESIDENTIAL_RANKING
+            - PARTY_LEADERSHIP
+        partyId:
+          type: string
+          nullable: true
+        windowStart:
+          type: string
+          format: date-time
+        windowEnd:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - SCHEDULED
+            - OPEN
+            - CLOSED
+            - CERTIFIED
+            - CANCELED
+        resultState:
+          type: string
+          enum:
+            - LIVE_PROVISIONAL
+            - DELAYED_PROVISIONAL
+            - UNDER_REVIEW
+            - ADJUSTED
+            - CERTIFIED
+            - ARCHIVED
+        methodologyVersion:
+          type: string
+        version:
+          type: integer
+    ElectionCandidate:
+      type: object
+      required:
+        - id
+        - electionId
+        - campaignId
+        - eligibilityStatus
+      properties:
+        id:
+          type: string
+        electionId:
+          type: string
+        campaignId:
+          type: string
+        eligibilityStatus:
+          type: string
+          enum:
+            - PENDING
+            - ELIGIBLE
+            - INELIGIBLE
+            - WITHDRAWN
+        ballotOrder:
+          type: integer
+          nullable: true
+        candidacyStatement:
+          type: string
+          nullable: true
+        acceptedAt:
+          type: string
+          format: date-time
+          nullable: true
+        removedAt:
+          type: string
+          format: date-time
+          nullable: true
+    ElectionBallot:
+      type: object
+      required:
+        - id
+        - electionId
+        - voterId
+        - assuranceTier
+        - policyVersion
+        - createdAt
+      properties:
+        id:
+          type: string
+        electionId:
+          type: string
+        voterId:
+          type: string
+        assuranceTier:
+          type: string
+          enum:
+            - LOW
+            - STANDARD
+            - ELEVATED
+            - HIGH
+        policyVersion:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    CastBallotInput:
+      type: object
+      required:
+        - electionCandidateIds
+      description: Order encodes ranking where the election's ballot type uses one.
+      properties:
+        electionCandidateIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    ElectionResults:
+      type: object
+      required:
+        - electionId
+        - resultState
+        - methodologyVersion
+        - candidates
+        - generatedAt
+      properties:
+        electionId:
+          type: string
+        resultState:
+          type: string
+          enum:
+            - LIVE_PROVISIONAL
+            - DELAYED_PROVISIONAL
+            - UNDER_REVIEW
+            - ADJUSTED
+            - CERTIFIED
+            - ARCHIVED
+        methodologyVersion:
+          type: string
+        candidates:
+          type: array
+          description: Ranked descending by voteCount; rank 1 is the winner.
+          items:
+            type: object
+            required:
+              - electionCandidateId
+              - campaignId
+              - voteCount
+              - rank
+            properties:
+              electionCandidateId:
+                type: string
+                description: A real ElectionCandidate.id for PARTY_LEADERSHIP (a real admitted-candidate row). For PRESIDENTIAL_RANKING this equals campaignId — there is no admission step for that kind, every campaign runs by default, so no ElectionCandidate row exists to reference.
+              campaignId:
+                type: string
+              voteCount:
+                type: integer
+              rank:
+                type: integer
+        generatedAt:
+          type: string
+          format: date-time
+    CurrentPresident:
+      type: object
+      required:
+        - electionId
+        - campaignId
+        - termStart
+        - termEnd
+        - voteCount
+        - isProvisional
+      description: isProvisional is true while the term is still in progress (the incumbent could still be overtaken before the term closes); false once the term is CERTIFIED.
+      properties:
+        electionId:
+          type: string
+        campaignId:
+          type: string
+        termStart:
+          type: string
+          format: date-time
+        termEnd:
+          type: string
+          format: date-time
+        voteCount:
+          type: integer
+        isProvisional:
+          type: boolean
+    RankingEntry:
+      type: object
+      required:
+        - campaignId
+        - windowType
+        - periodKey
+        - rank
+        - voteCount
+        - resultState
+        - methodologyVersion
+      properties:
+        campaignId:
+          type: string
+        windowType:
+          type: string
+          enum:
+            - DAY
+            - MONTH
+            - YEAR
+            - ALL_TIME
+        periodKey:
+          type: string
+        rank:
+          type: integer
+        voteCount:
+          type: integer
+        resultState:
+          type: string
+          enum:
+            - LIVE_PROVISIONAL
+            - DELAYED_PROVISIONAL
+            - UNDER_REVIEW
+            - ADJUSTED
+            - CERTIFIED
+            - ARCHIVED
+        methodologyVersion:
+          type: string
+        finalizedAt:
+          type: string
+          format: date-time
+          nullable: true
+    Party:
+      type: object
+      required:
+        - id
+        - name
+        - handle
+        - status
+        - version
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        handle:
+          type: string
+        platformStatement:
+          type: string
+          nullable: true
+        leaderCampaignId:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - SUSPENDED
+            - ARCHIVED
+        version:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+    CreatePartyInput:
+      type: object
+      required:
+        - name
+        - handle
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        handle:
+          type: string
+          minLength: 3
+          maxLength: 40
+          pattern: ^[a-z0-9-]+$
+        platformStatement:
+          type: string
+          maxLength: 4000
+    UpdatePartyInput:
+      type: object
+      required:
+        - version
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        platformStatement:
+          type: string
+          maxLength: 4000
+        leaderCampaignId:
+          type: string
+          nullable: true
+        version:
+          type: integer
+    PartyMembership:
+      type: object
+      required:
+        - id
+        - partyId
+        - userId
+        - role
+        - status
+        - joinedAt
+      properties:
+        id:
+          type: string
+        partyId:
+          type: string
+        userId:
+          type: string
+        role:
+          type: string
+          enum:
+            - MEMBER
+            - MODERATOR
+            - LEADER
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - LEFT
+            - REMOVED
+        joinedAt:
+          type: string
+          format: date-time
+        leftAt:
+          type: string
+          format: date-time
+          nullable: true
+    UpdatePartyMembershipInput:
+      type: object
+      description: Leader/moderator-only — role and status changes for a member other than yourself.
+      properties:
+        role:
+          type: string
+          enum:
+            - MEMBER
+            - MODERATOR
+            - LEADER
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - REMOVED
+    Endorsement:
+      type: object
+      required:
+        - id
+        - endorserType
+        - campaignId
+        - visibility
+        - createdAt
+      properties:
+        id:
+          type: string
+        endorserType:
+          type: string
+          enum:
+            - USER
+            - PARTY
+            - ORGANIZATION
+        endorserUserId:
+          type: string
+          nullable: true
+        endorserPartyId:
+          type: string
+          nullable: true
+        endorserOrganizationId:
+          type: string
+          nullable: true
+        campaignId:
+          type: string
+        statement:
+          type: string
+          nullable: true
+        visibility:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - CONVERSATION_PARTICIPANTS
+            - MODERATORS
+            - ADMINISTRATORS
+            - SYSTEM_ONLY
+        createdAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+    CreateEndorsementInput:
+      type: object
+      required:
+        - endorserType
+        - campaignId
+      description: endorserType determines which endorser id the server fills in from the authenticated actor/party/org context — the caller does not pass endorser*Id directly.
+      properties:
+        requestId:
+          type: string
+          description: Idempotency key — an endorsement has no natural dedup key.
+        endorserType:
+          type: string
+          enum:
+            - USER
+            - PARTY
+            - ORGANIZATION
+        endorserPartyId:
+          type: string
+          description: Required when endorserType is PARTY and caller is a party leader/moderator.
+        endorserOrganizationId:
+          type: string
+          description: Required when endorserType is ORGANIZATION.
+        campaignId:
+          type: string
+        statement:
+          type: string
+          maxLength: 1000
+        visibility:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - CONVERSATION_PARTICIPANTS
+            - MODERATORS
+            - ADMINISTRATORS
+            - SYSTEM_ONLY
+    DebateChallenge:
+      type: object
+      required:
+        - id
+        - initiatorCampaignId
+        - format
+        - status
+        - version
+      properties:
+        id:
+          type: string
+        initiatorCampaignId:
+          type: string
+        topicId:
+          type: string
+          nullable: true
+        format:
+          type: string
+          enum:
+            - ONE_ON_ONE
+            - GROUP
+        proposedAt:
+          type: string
+          format: date-time
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - SENT
+            - ACCEPTED
+            - DECLINED
+            - COUNTERED
+            - EXPIRED
+            - WITHDRAWN
+            - CONVERTED
+        version:
+          type: integer
+        invitees:
+          type: array
+          items:
+            type: object
+            properties:
+              campaignId:
+                type: string
+              status:
+                type: string
+                enum:
+                  - INVITED
+                  - ACCEPTED
+                  - DECLINED
+    CreateDebateChallengeInput:
+      type: object
+      required:
+        - inviteeCampaignIds
+      properties:
+        requestId:
+          type: string
+          description: Idempotency key — a challenge has no natural dedup key, unlike a vote or ballot.
+        topicId:
+          type: string
+        format:
+          type: string
+          enum:
+            - ONE_ON_ONE
+            - GROUP
+          default: ONE_ON_ONE
+        proposedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        inviteeCampaignIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    RespondToChallengeInput:
+      type: object
+      required:
+        - action
+      properties:
+        action:
+          type: string
+          enum:
+            - ACCEPT
+            - DECLINE
+            - COUNTER
+        counterProposedAt:
+          type: string
+          format: date-time
+          description: Required when action is COUNTER.
+    Debate:
+      type: object
+      required:
+        - id
+        - format
+        - minParticipants
+        - maxParticipants
+        - startAt
+        - status
+        - version
+      properties:
+        id:
+          type: string
+        challengeId:
+          type: string
+          nullable: true
+        topicId:
+          type: string
+          nullable: true
+        format:
+          type: string
+          enum:
+            - ONE_ON_ONE
+            - GROUP
+        minParticipants:
+          type: integer
+        maxParticipants:
+          type: integer
+        startAt:
+          type: string
+          format: date-time
+        lockAt:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          type: string
+          enum:
+            - SCHEDULED
+            - LIVE
+            - INTERRUPTED
+            - COMPLETED
+            - ARCHIVED
+            - CANCELED
+        version:
+          type: integer
+        participants:
+          type: array
+          items:
+            type: object
+            properties:
+              campaignId:
+                type: string
+              status:
+                type: string
+                enum:
+                  - INVITED
+                  - ACCEPTED
+                  - DECLINED
+                  - WITHDRAWN
+                  - REMOVED
+                  - REPLACEMENT_PENDING
+                  - CONFIRMED
+    Conversation:
+      type: object
+      required:
+        - id
+        - isGroup
+        - createdAt
+      properties:
+        id:
+          type: string
+        isGroup:
+          type: boolean
+        participants:
+          type: array
+          items:
+            type: object
+            properties:
+              userId:
+                type: string
+              requestState:
+                type: string
+                enum:
+                  - INVITER
+                  - INVITED
+                  - ACCEPTED
+                  - DECLINED
+                  - BLOCKED
+                  - LEFT
+                  - REMOVED
+        unreadCount:
+          type: integer
+          description: Unread count for the calling user.
+        createdAt:
+          type: string
+          format: date-time
+    CreateConversationInput:
+      type: object
+      required:
+        - participantUserIds
+      description: For non-group conversations the server computes the deterministic directKey from the sorted participant pair and returns the existing Conversation if one already exists, rather than creating a duplicate.
+      properties:
+        participantUserIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    Message:
+      type: object
+      required:
+        - id
+        - channelId
+        - sequence
+        - senderId
+        - body
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+        channelId:
+          type: string
+        sequence:
+          type: string
+          description: BigInt serialized as a string.
+        senderId:
+          type: string
+        clientId:
+          type: string
+          nullable: true
+        body:
+          type: string
+        attachmentMediaId:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - SENT
+            - DELIVERED
+            - REMOVED
+        createdAt:
+          type: string
+          format: date-time
+    SendMessageInput:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        clientId:
+          type: string
+          description: Client-generated ID for optimistic-send reconciliation, unique per (channel, sender).
+        attachmentMediaId:
+          type: string
+    MarkReadInput:
+      type: object
+      required:
+        - upToSequence
+      properties:
+        upToSequence:
+          type: string
+          description: BigInt serialized as a string.
+    Comment:
+      type: object
+      required:
+        - id
+        - subjectType
+        - subjectId
+        - authorId
+        - body
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+        subjectType:
+          type: string
+          enum:
+            - POST
+            - CAMPAIGN
+            - POLL
+            - PARTY
+            - MEDIA
+            - DEBATE_ARCHIVE
+        subjectId:
+          type: string
+        authorId:
+          type: string
+        parentId:
+          type: string
+          nullable: true
+        body:
+          type: string
+        status:
+          type: string
+          enum:
+            - VISIBLE
+            - HIDDEN
+            - REMOVED
+        createdAt:
+          type: string
+          format: date-time
+    CreateCommentInput:
+      type: object
+      required:
+        - subjectType
+        - subjectId
+        - body
+      properties:
+        subjectType:
+          type: string
+          enum:
+            - POST
+            - CAMPAIGN
+            - POLL
+            - PARTY
+            - MEDIA
+            - DEBATE_ARCHIVE
+        subjectId:
+          type: string
+        parentId:
+          type: string
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    Reaction:
+      type: object
+      required:
+        - id
+        - subjectType
+        - subjectId
+        - authorId
+        - kind
+        - createdAt
+      properties:
+        id:
+          type: string
+        subjectType:
+          type: string
+        subjectId:
+          type: string
+        authorId:
+          type: string
+        kind:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    CreateReactionInput:
+      type: object
+      required:
+        - subjectType
+        - subjectId
+        - kind
+      properties:
+        subjectType:
+          type: string
+        subjectId:
+          type: string
+        kind:
+          type: string
+          maxLength: 40
+    Follow:
+      type: object
+      required:
+        - id
+        - followerId
+        - targetType
+        - targetId
+        - createdAt
+      properties:
+        id:
+          type: string
+        followerId:
+          type: string
+        targetType:
+          type: string
+          enum:
+            - CAMPAIGN
+            - PARTY
+            - TOPIC
+            - POLL
+            - DEBATE
+        targetId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    CreateFollowInput:
+      type: object
+      required:
+        - targetType
+        - targetId
+      properties:
+        targetType:
+          type: string
+          enum:
+            - CAMPAIGN
+            - PARTY
+            - TOPIC
+            - POLL
+            - DEBATE
+        targetId:
+          type: string
+    Notification:
+      type: object
+      required:
+        - id
+        - type
+        - isRead
+        - createdAt
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum:
+            - NEW_FOLLOW
+            - NEW_COMMENT
+            - NEW_RESPONSE
+            - MENTION
+            - VOTE_RECEIVED
+            - POLL_INVITE
+            - DEBATE_CHALLENGE
+            - DEBATE_STARTING
+            - PARTY_UPDATE
+            - MODERATION_NOTICE
+            - MESSAGE_RECEIVED
+            - SYSTEM
+        actorId:
+          type: string
+          nullable: true
+        subjectType:
+          type: string
+          nullable: true
+        subjectId:
+          type: string
+          nullable: true
+        groupKey:
+          type: string
+          nullable: true
+        isRead:
+          type: boolean
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    Report:
+      type: object
+      required:
+        - id
+        - reporterId
+        - subjectType
+        - subjectId
+        - reasonCategory
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+        reporterId:
+          type: string
+        subjectType:
+          type: string
+        subjectId:
+          type: string
+        reasonCategory:
+          type: string
+          enum:
+            - SPAM
+            - HARASSMENT
+            - MISINFORMATION
+            - HATE_SPEECH
+            - IMPERSONATION
+            - VIOLENCE
+            - OTHER
+        details:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - OPEN
+            - IN_REVIEW
+            - RESOLVED
+            - DISMISSED
+        caseId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    CreateReportInput:
+      type: object
+      required:
+        - subjectType
+        - subjectId
+        - reasonCategory
+      properties:
+        subjectType:
+          type: string
+        subjectId:
+          type: string
+        reasonCategory:
+          type: string
+          enum:
+            - SPAM
+            - HARASSMENT
+            - MISINFORMATION
+            - HATE_SPEECH
+            - IMPERSONATION
+            - VIOLENCE
+            - OTHER
+        details:
+          type: string
+          maxLength: 2000
+    ModerationCase:
+      type: object
+      required:
+        - id
+        - subjectType
+        - subjectId
+        - status
+        - priority
+        - version
+      properties:
+        id:
+          type: string
+        subjectType:
+          type: string
+        subjectId:
+          type: string
+        status:
+          type: string
+          enum:
+            - OPEN
+            - IN_REVIEW
+            - ACTION_TAKEN
+            - DISMISSED
+            - APPEALED
+            - APPEAL_RESOLVED
+        assignedToId:
+          type: string
+          nullable: true
+        priority:
+          type: string
+          enum:
+            - LOW
+            - NORMAL
+            - HIGH
+            - URGENT
+        ruleCode:
+          type: string
+          nullable: true
+        resolutionNotes:
+          type: string
+          nullable: true
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        version:
+          type: integer
+    CreateModerationActionInput:
+      type: object
+      required:
+        - actionType
+        - targetType
+        - targetId
+      description: Requires moderator/admin authorization — every action records actor, reason and timestamp.
+      properties:
+        requestId:
+          type: string
+          description: Idempotency key — a retried request must not double-apply (e.g. suspend twice).
+        actionType:
+          type: string
+          enum:
+            - WARN
+            - HIDE_CONTENT
+            - REMOVE_CONTENT
+            - SUSPEND_CAMPAIGN
+            - SUSPEND_USER
+            - MUTE_PARTICIPANT
+            - REMOVE_PARTICIPANT
+            - LOCK_COMMENTARY
+            - TERMINATE_EVENT
+            - OVERRIDE_APPEAL
+        reasonCode:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+    RiverItem:
+      type: object
+      required:
+        - id
+        - sourceEntityType
+        - sourceEntityId
+        - creatorType
+        - publishedAt
+        - visibility
+        - renderKind
+        - renderPayload
+      properties:
+        id:
+          type: string
+        sourceEntityType:
+          type: string
+        sourceEntityId:
+          type: string
+        creatorType:
+          type: string
+          enum:
+            - CAMPAIGN
+            - SYSTEM
+        creatorCampaignId:
+          type: string
+          nullable: true
+        partyId:
+          type: string
+          nullable: true
+        publishedAt:
+          type: string
+          format: date-time
+        visibility:
+          type: string
+          enum:
+            - PUBLIC
+            - AUTHENTICATED
+            - PARTY_MEMBERS
+            - CONVERSATION_PARTICIPANTS
+            - MODERATORS
+            - ADMINISTRATORS
+            - SYSTEM_ONLY
+        resolvedScore:
+          type: number
+          nullable: true
+        renderKind:
+          type: string
+        renderPayload:
+          type: object
+          additionalProperties: true
+        moderationState:
+          type: string
+          enum:
+            - CLEAN
+            - FLAGGED
+            - UNDER_REVIEW
+            - REMOVED

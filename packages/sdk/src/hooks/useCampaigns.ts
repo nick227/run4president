@@ -1,0 +1,118 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getApiClient } from '../client'
+import { throwApiError } from './apiError'
+
+export function useCampaigns(params?: { q?: string; status?: string }) {
+  return useInfiniteQuery({
+    queryKey: ['campaigns', 'list', params ?? {}],
+    queryFn: async ({ pageParam }) => {
+      const { data, error, response } = await getApiClient().GET('/campaigns', {
+        params: {
+          query: {
+            cursor: pageParam,
+            limit: 20,
+            q: params?.q,
+            status: params?.status as
+              | 'DRAFT'
+              | 'ACTIVE'
+              | 'SUSPENDED_OWNER'
+              | 'SUSPENDED_PLATFORM'
+              | 'WITHDRAWN'
+              | 'ARCHIVED'
+              | undefined,
+          },
+        },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    getNextPageParam: (lastPage) => lastPage.meta.nextCursor ?? undefined,
+    initialPageParam: undefined as string | undefined,
+  })
+}
+
+export function useCampaign(campaignId: string) {
+  return useQuery({
+    queryKey: ['campaign', campaignId],
+    queryFn: async () => {
+      const { data, error, response } = await getApiClient().GET('/campaigns/{campaignId}', {
+        params: { path: { campaignId } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    enabled: Boolean(campaignId),
+  })
+}
+
+export function useCampaignPollResponses(campaignId: string) {
+  return useInfiniteQuery({
+    queryKey: ['campaign', campaignId, 'poll-responses'],
+    queryFn: async ({ pageParam }) => {
+      const { data, error, response } = await getApiClient().GET('/campaigns/{campaignId}/poll-responses', {
+        params: { path: { campaignId }, query: { cursor: pageParam, limit: 20 } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    getNextPageParam: (lastPage) => lastPage.meta.nextCursor ?? undefined,
+    initialPageParam: undefined as string | undefined,
+    enabled: Boolean(campaignId),
+  })
+}
+
+export function useCreateCampaign() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { handle: string; publicName: string; location?: string }) => {
+      const { data, error, response } = await getApiClient().POST('/campaigns', { body })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['campaigns'] })
+      queryClient.invalidateQueries({ queryKey: ['me'] })
+    },
+  })
+}
+
+export function useUpdateCampaign(campaignId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: {
+      publicName?: string
+      statement?: string
+      slogan?: string
+      location?: string
+      version: number
+    }) => {
+      const { data, error, response } = await getApiClient().PATCH('/campaigns/{campaignId}', {
+        params: { path: { campaignId } },
+        body,
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['campaign', campaignId] })
+      queryClient.invalidateQueries({ queryKey: ['campaigns'] })
+    },
+  })
+}
+
+export function useLaunchCampaign(campaignId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await getApiClient().POST('/campaigns/{campaignId}/launch', {
+        params: { path: { campaignId } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['campaign', campaignId] })
+      queryClient.invalidateQueries({ queryKey: ['me'] })
+    },
+  })
+}

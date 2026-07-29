@@ -1,0 +1,45 @@
+collection:
+  get:
+    operationId: listTopics
+    summary: List topics.
+    security: []
+    tags: [topics]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/SearchQuery'
+      - in: query
+        name: parentId
+        schema: { type: string }
+    responses:
+      '200':
+        description: Topic taxonomy (unpaginated — bounded reference list)
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Topic' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+
+byId:
+  get:
+    operationId: getTopic
+    summary: Get topic.
+    security: []
+    tags: [topics]
+    parameters:
+      - in: path
+        name: topicId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Topic detail
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Topic' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }

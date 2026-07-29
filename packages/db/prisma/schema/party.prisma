@@ -1,0 +1,89 @@
+// Parties have internal membership, governance, polling and leadership
+// elections from launch (01_PRODUCT_BRIEF.md).
+//
+// Domain invariants NOT expressible in Prisma/Postgres DDL — enforce in the
+// application command layer and cover with transaction tests before launch:
+//   - leaderCampaignId, when set, must belong to a Campaign whose
+//     currentPartyId equals this Party's id.
+//   - At most one ACTIVE PartyMembership per (partyId, userId). Once
+//     migrations exist (Phase 2), add a Postgres partial unique index
+//     (`... WHERE status = 'ACTIVE'`) by hand-editing the generated
+//     migration — Prisma's schema DSL has no partial-index syntax.
+
+enum PartyStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum PartyMembershipRole {
+  MEMBER
+  MODERATOR
+  LEADER
+}
+
+enum PartyMembershipStatus {
+  ACTIVE
+  LEFT
+  REMOVED
+}
+
+model Party {
+  id                String      @id @default(cuid())
+  name              String
+  handle            String      @unique
+  platformStatement String?     @db.Text
+  leaderCampaignId  String?
+  status            PartyStatus @default(ACTIVE)
+  governanceJson    Json?
+  // Optimistic concurrency for governance/leadership edits.
+  version           Int         @default(1)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  leaderCampaign     Campaign?                 @relation("PartyLeaderCampaign", fields: [leaderCampaignId], references: [id], onDelete: SetNull)
+  currentCampaigns   Campaign[]                @relation("PartyCurrentCampaigns")
+  memberships        PartyMembership[]
+  affiliationHistory PartyAffiliationHistory[]
+  elections          Election[]
+  pollsOwned         Poll[]                    @relation("PollOwnerParty")
+  endorsementsGiven  Endorsement[]
+  riverItems         RiverItem[]
+
+  @@index([status])
+}
+
+model PartyMembership {
+  id        String                @id @default(cuid())
+  partyId   String
+  userId    String
+  role      PartyMembershipRole   @default(MEMBER)
+  status    PartyMembershipStatus @default(ACTIVE)
+  joinedAt  DateTime              @default(now())
+  leftAt    DateTime?
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+
+  party Party @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([partyId, status])
+  @@index([userId, status])
+}
+
+// Public on candidate headquarters, distinct from live PartyMembership state
+// — a candidate's affiliation history must not be silently rewritten.
+model PartyAffiliationHistory {
+  id         String    @id @default(cuid())
+  campaignId String
+  partyId    String
+  startAt    DateTime
+  endAt      DateTime?
+  createdAt  DateTime  @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  party    Party    @relation(fields: [partyId], references: [id], onDelete: Restrict)
+
+  @@index([campaignId, startAt])
+  @@index([partyId])
+}

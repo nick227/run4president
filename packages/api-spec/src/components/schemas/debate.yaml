@@ -1,0 +1,62 @@
+DebateChallenge:
+  type: object
+  required: [id, initiatorCampaignId, format, status, version]
+  properties:
+    id: { type: string }
+    initiatorCampaignId: { type: string }
+    topicId: { type: string, nullable: true }
+    format: { type: string, enum: [ONE_ON_ONE, GROUP] }
+    proposedAt: { type: string, format: date-time, nullable: true }
+    expiresAt: { type: string, format: date-time, nullable: true }
+    status: { type: string, enum: [DRAFT, SENT, ACCEPTED, DECLINED, COUNTERED, EXPIRED, WITHDRAWN, CONVERTED] }
+    version: { type: integer }
+    invitees:
+      type: array
+      items:
+        type: object
+        properties:
+          campaignId: { type: string }
+          status: { type: string, enum: [INVITED, ACCEPTED, DECLINED] }
+
+CreateDebateChallengeInput:
+  type: object
+  required: [inviteeCampaignIds]
+  properties:
+    requestId: { type: string, description: "Idempotency key — a challenge has no natural dedup key, unlike a vote or ballot." }
+    topicId: { type: string }
+    format: { type: string, enum: [ONE_ON_ONE, GROUP], default: ONE_ON_ONE }
+    proposedAt: { type: string, format: date-time }
+    expiresAt: { type: string, format: date-time }
+    inviteeCampaignIds:
+      type: array
+      minItems: 1
+      items: { type: string }
+
+RespondToChallengeInput:
+  type: object
+  required: [action]
+  properties:
+    action: { type: string, enum: [ACCEPT, DECLINE, COUNTER] }
+    counterProposedAt: { type: string, format: date-time, description: Required when action is COUNTER. }
+
+Debate:
+  type: object
+  required: [id, format, minParticipants, maxParticipants, startAt, status, version]
+  properties:
+    id: { type: string }
+    challengeId: { type: string, nullable: true }
+    topicId: { type: string, nullable: true }
+    format: { type: string, enum: [ONE_ON_ONE, GROUP] }
+    minParticipants: { type: integer }
+    maxParticipants: { type: integer }
+    startAt: { type: string, format: date-time }
+    lockAt: { type: string, format: date-time, nullable: true }
+    status: { type: string, enum: [SCHEDULED, LIVE, INTERRUPTED, COMPLETED, ARCHIVED, CANCELED] }
+    version: { type: integer }
+    participants:
+      type: array
+      items:
+        type: object
+        properties:
+          campaignId: { type: string }
+          status: { type: string, enum: [INVITED, ACCEPTED, DECLINED, WITHDRAWN, REMOVED, REPLACEMENT_PENDING, CONFIRMED] }

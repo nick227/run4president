@@ -1,0 +1,192 @@
+collection:
+  get:
+    operationId: listParties
+    summary: List parties.
+    security: []
+    tags: [parties]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - $ref: '../openapi.yaml#/components/parameters/SearchQuery'
+    responses:
+      '200':
+        description: Party directory
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Party' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+  post:
+    operationId: createParty
+    summary: Create party.
+    tags: [parties]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreatePartyInput' }
+    responses:
+      '201':
+        description: Party created — creator becomes LEADER
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Party' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+byId:
+  get:
+    operationId: getParty
+    summary: Get party.
+    security: []
+    tags: [parties]
+    parameters:
+      - in: path
+        name: partyId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Party detail
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Party' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+  patch:
+    operationId: updateParty
+    summary: Update party.
+    tags: [parties]
+    parameters:
+      - in: path
+        name: partyId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/UpdatePartyInput' }
+    responses:
+      '200':
+        description: Updated
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Party' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+memberships:
+  get:
+    operationId: listPartyMemberships
+    summary: List party memberships.
+    tags: [parties]
+    description: Member-mode content — visible per party permission policy.
+    parameters:
+      - in: path
+        name: partyId
+        required: true
+        schema: { type: string }
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - in: query
+        name: status
+        schema: { type: string, enum: [ACTIVE, LEFT, REMOVED] }
+    responses:
+      '200':
+        description: Members
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/PartyMembership' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+  post:
+    operationId: joinParty
+    summary: Join party.
+    tags: [parties]
+    parameters:
+      - in: path
+        name: partyId
+        required: true
+        schema: { type: string }
+    responses:
+      '201':
+        description: Joined
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/PartyMembership' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+
+myMembership:
+  delete:
+    operationId: leaveParty
+    summary: Leave party.
+    tags: [parties]
+    parameters:
+      - in: path
+        name: partyId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Left the party
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+membershipById:
+  patch:
+    operationId: updatePartyMembership
+    summary: Update party membership.
+    tags: [parties]
+    description: Leader/moderator-only role or status change for another member.
+    parameters:
+      - in: path
+        name: partyId
+        required: true
+        schema: { type: string }
+      - in: path
+        name: userId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/UpdatePartyMembershipInput' }
+    responses:
+      '200':
+        description: Updated
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/PartyMembership' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }

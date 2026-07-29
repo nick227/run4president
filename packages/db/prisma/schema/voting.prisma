@@ -1,0 +1,175 @@
+// Continuous presidential voting, fixed-context elections and materialized
+// rankings. Kept distinct from PollAnswer per 06_VOTING_POLLING_AND_ELECTIONS.md
+// "Vote scopes" — do not conflate candidate votes, election ballots, poll
+// answers and debate audience votes.
+
+enum VoteDecision {
+  ACCEPTED
+  REJECTED
+}
+
+enum ElectionKind {
+  PRESIDENTIAL_RANKING
+  PARTY_LEADERSHIP
+}
+
+enum ElectionStatus {
+  SCHEDULED
+  OPEN
+  CLOSED
+  CERTIFIED
+  CANCELED
+}
+
+enum RankingWindow {
+  DAY
+  MONTH
+  YEAR
+  ALL_TIME
+}
+
+// Results must distinguish provisional from certified — never present one
+// as the other in the UI (06 doc "Result states").
+enum ResultState {
+  LIVE_PROVISIONAL
+  DELAYED_PROVISIONAL
+  UNDER_REVIEW
+  ADJUSTED
+  CERTIFIED
+  ARCHIVED
+}
+
+enum ElectionCandidateEligibility {
+  PENDING
+  ELIGIBLE
+  INELIGIBLE
+  WITHDRAWN
+}
+
+// One row per vote attempt (accepted or rejected) — the audit trail is the
+// table itself, not a separate log. Cooldown enforcement reads the
+// (voterId, campaignId, createdAt) index below rather than a mutable
+// "lastVotedAt" pointer, so historical votes are never overwritten.
+model CandidateVote {
+  id               String        @id @default(cuid())
+  voterId          String
+  campaignId       String
+  // Idempotency key so a client retry of the same vote attempt cannot be
+  // double-accepted before the cooldown window would otherwise reject it.
+  requestId        String?       @unique
+  decision         VoteDecision
+  rejectionReason  String?
+  assuranceTier    AssuranceTier
+  riskDecisionJson Json?
+  policyVersion    String
+  createdAt        DateTime      @default(now())
+
+  voter    User     @relation("VoterCandidateVotes", fields: [voterId], references: [id], onDelete: Restrict)
+  campaign Campaign @relation("CandidateVotesReceived", fields: [campaignId], references: [id], onDelete: Restrict)
+
+  // Cooldown check ("has this voter voted for this campaign in the last
+  // 24h") is the hottest read on the write path — this composite index
+  // covers it without a table scan.
+  @@index([voterId, campaignId, createdAt])
+  @@index([campaignId, createdAt])
+}
+
+model Election {
+  id                 String         @id @default(cuid())
+  kind               ElectionKind
+  partyId            String?
+  windowStart        DateTime
+  windowEnd          DateTime
+  status             ElectionStatus @default(SCHEDULED)
+  resultState        ResultState    @default(LIVE_PROVISIONAL)
+  rulesJson          Json?
+  methodologyVersion String         @default("v1")
+  // Optimistic concurrency — status/certification transitions must not race.
+  version            Int            @default(1)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  party      Party?              @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  ballots    ElectionBallot[]
+  candidates ElectionCandidate[]
+
+  @@index([kind, status])
+  @@index([partyId])
+}
+
+// A campaign must be admitted onto an Election's ballot as an
+// ElectionCandidate before it can receive ElectionVotes — the DB can then
+// enforce "vote for an eligible, on-ballot candidate" structurally instead
+// of trusting an arbitrary campaign ID at vote time.
+model ElectionCandidate {
+  id                          String                       @id @default(cuid())
+  electionId                  String
+  campaignId                  String
+  eligibilityStatus           ElectionCandidateEligibility @default(PENDING)
+  ballotOrder                 Int?
+  partyMembershipSnapshotJson Json?
+  candidacyStatement          String?                      @db.Text
+  acceptedAt                  DateTime?
+  removedAt                   DateTime?
+  createdAt                   DateTime                     @default(now())
+  updatedAt                   DateTime                     @updatedAt
+
+  election Election       @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  campaign Campaign       @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  votes    ElectionVote[]
+
+  @@unique([electionId, campaignId])
+  @@index([electionId])
+}
+
+model ElectionBallot {
+  id                      String        @id @default(cuid())
+  electionId              String
+  voterId                 String
+  assuranceTier           AssuranceTier
+  // Policy-versioned decision — 05_DOMAIN_MODEL.md "Policy-versioned
+  // decisions" lists election ballot eligibility explicitly.
+  policyVersion           String
+  eligibilitySnapshotJson Json?
+  createdAt               DateTime      @default(now())
+
+  election Election       @relation(fields: [electionId], references: [id], onDelete: Restrict)
+  voter    User           @relation(fields: [voterId], references: [id], onDelete: Restrict)
+  votes    ElectionVote[]
+
+  @@unique([electionId, voterId])
+}
+
+model ElectionVote {
+  id                  String   @id @default(cuid())
+  ballotId            String
+  electionCandidateId String
+  acceptedAt          DateTime @default(now())
+
+  ballot            ElectionBallot    @relation(fields: [ballotId], references: [id], onDelete: Cascade)
+  electionCandidate ElectionCandidate @relation(fields: [electionCandidateId], references: [id], onDelete: Restrict)
+
+  // A ballot cannot record two votes for the same candidate.
+  @@unique([ballotId, electionCandidateId])
+  @@index([electionCandidateId])
+}
+
+// Materialized per period+scope — historical snapshots are retained, never
+// recomputed in place, so past results stay stable under methodology changes.
+model RankingSnapshot {
+  id                 String        @id @default(cuid())
+  windowType         RankingWindow
+  periodKey          String
+  campaignId         String
+  rank               Int
+  voteCount          Int
+  resultState        ResultState   @default(LIVE_PROVISIONAL)
+  methodologyVersion String
+  finalizedAt        DateTime?
+  createdAt          DateTime      @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@unique([windowType, periodKey, campaignId])
+  @@index([windowType, periodKey, rank])
+}

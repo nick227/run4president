@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Environment configurations
+.env
+.env*.local
+!.env.example
+
+# Logs and Caches
+*.log
+.eslintcache
+.vitest-cache/
+.cache/
+
+# Test reports and outputs
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
+# Monorepo tooling
+.turbo/
+
+# Editor / IDE configuration
+.vscode/
+.idea/
+
+# System files
+.DS_Store
+Thumbs.db
+desktop.ini

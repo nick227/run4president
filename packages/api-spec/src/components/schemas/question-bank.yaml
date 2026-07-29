@@ -1,0 +1,67 @@
+Question:
+  type: object
+  required: [id, code, version, wording, answerType, status, locale]
+  properties:
+    id: { type: string }
+    code: { type: string }
+    version: { type: integer }
+    wording: { type: string }
+    answerType:
+      type: string
+      enum:
+        - SINGLE_CHOICE
+        - MULTIPLE_CHOICE
+        - YES_NO
+        - SCALE
+        - RANKING
+        - SHORT_TEXT
+        - LONG_TEXT
+        - NUMERIC
+        - CANDIDATE_PICKER
+        - PARTY_PICKER
+        - TOPIC_PICKER
+    options:
+      type: array
+      nullable: true
+      items:
+        type: object
+        properties:
+          value: { type: string }
+          label: { type: string }
+    topicId: { type: string, nullable: true }
+    status:
+      type: string
+      enum: [DRAFT, EDITORIAL_REVIEW, ACTIVE, REVISED, DEPRECATED, RESTRICTED]
+    locale: { type: string }
+    usageCount: { type: integer }
+
+CreateQuestionInput:
+  type: object
+  required: [wording, answerType]
+  description: Creates a new Question version. Editing wording never mutates a prior version.
+  properties:
+    code: { type: string, description: Omit to mint a new question family; provide to version an existing one. }
+    wording: { type: string, minLength: 1, maxLength: 500 }
+    answerType:
+      type: string
+      enum:
+        - SINGLE_CHOICE
+        - MULTIPLE_CHOICE
+        - YES_NO
+        - SCALE
+        - RANKING
+        - SHORT_TEXT
+        - LONG_TEXT
+        - NUMERIC
+        - CANDIDATE_PICKER
+        - PARTY_PICKER
+        - TOPIC_PICKER
+    options:
+      type: array
+      items:
+        type: object
+        properties:
+          value: { type: string }
+          label: { type: string }
+    topicId: { type: string }
+    locale: { type: string, default: en }

@@ -1,0 +1,35 @@
+collection:
+  get:
+    operationId: getRiver
+    summary: Get river.
+    tags: [river]
+    description: >-
+      Reads only the RiverItem projection — never assembles the feed by
+      joining source tables (02_PRODUCT_REQUIREMENTS.md "River"). Supports
+      mixed entity types, cursor pagination, ranking and filters.
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+      - in: query
+        name: topicId
+        schema: { type: string }
+      - in: query
+        name: partyId
+        schema: { type: string }
+      - in: query
+        name: renderKind
+        schema: { type: string }
+    responses:
+      '200':
+        description: River page
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/RiverItem' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }

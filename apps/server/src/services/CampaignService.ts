@@ -1,0 +1,316 @@
+import { db } from '@project/db'
+import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
+
+function toSummary(c: any) {
+  return {
+    id: c.id,
+    handle: c.handle,
+    publicName: c.publicName,
+    slogan: c.slogan,
+    location: c.location,
+    status: c.status,
+    verificationStatus: c.verificationStatus,
+    currentPartyId: c.currentPartyId,
+    portraitMediaUrl: c.portraitMedia?.url ?? null,
+  }
+}
+
+function toFull(c: any) {
+  return {
+    ...toSummary(c),
+    ownerId: c.ownerId,
+    statement: c.statement,
+    introVideoMediaUrl: c.introVideoMedia?.url ?? null,
+    launchedAt: c.launchedAt,
+    suspendedAt: c.suspendedAt,
+    withdrawnAt: c.withdrawnAt,
+    version: c.version,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+  }
+}
+
+const includeMedia = { portraitMedia: true, introVideoMedia: true }
+
+export class CampaignService {
+  async list(opts: { cursor?: string; limit?: number; q?: string; status?: string; partyId?: string }) {
+    const limit = normalizeLimit(opts.limit)
+    const cursor = decodeCursor(opts.cursor)
+
+    const campaigns = await db.campaign.findMany({
+      where: {
+        ...(opts.status ? { status: opts.status as any } : {}),
+        ...(opts.partyId ? { currentPartyId: opts.partyId } : {}),
+        ...(opts.q ? { publicName: { contains: opts.q, mode: 'insensitive' } } : {}),
+        ...(cursor
+          ? {
+              OR: [
+                { createdAt: { lt: new Date(cursor.createdAt) } },
+                { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      include: includeMedia,
+    })
+
+    const hasMore = campaigns.length > limit
+    const items = hasMore ? campaigns.slice(0, limit) : campaigns
+    const last = items[items.length - 1]
+    const nextCursor = hasMore && last ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id }) : null
+
+    return { data: items.map(toSummary), meta: { hasMore, nextCursor } }
+  }
+
+  async get(campaignId: string) {
+    const campaign = await db.campaign.findUnique({ where: { id: campaignId }, include: includeMedia })
+    if (!campaign) throw { statusCode: 404, message: 'Campaign not found' }
+    return toFull(campaign)
+  }
+
+  async create(ownerId: string, input: { handle: string; publicName: string; location?: string }) {
+    const campaign = await db.campaign.create({
+      data: { ownerId, handle: input.handle, publicName: input.publicName, location: input.location },
+      include: includeMedia,
+    })
+    return toFull(campaign)
+  }
+
+  async update(
+    campaignId: string,
+    userId: string,
+    input: {
+      version: number
+      publicName?: string
+      statement?: string
+      slogan?: string
+      location?: string
+      portraitMediaId?: string | null
+      introVideoMediaId?: string | null
+    },
+  ) {
+    await this._assertOwner(campaignId, userId)
+
+    const { version, ...fields } = input
+    const result = await db.campaign.updateMany({
+      where: { id: campaignId, version },
+      data: { ...fields, version: { increment: 1 } },
+    })
+    if (result.count === 0) throw { statusCode: 409, message: 'Campaign was modified by another request — refetch and retry' }
+
+    return this.get(campaignId)
+  }
+
+  async launch(campaignId: string, userId: string) {
+    await this._assertOwner(campaignId, userId)
+    const result = await db.campaign.updateMany({
+      where: { id: campaignId, status: 'DRAFT' },
+      data: { status: 'ACTIVE', launchedAt: new Date(), version: { increment: 1 } },
+    })
+    if (result.count === 0) throw { statusCode: 409, message: 'Only a draft campaign can be launched' }
+    return this.get(campaignId)
+  }
+
+  async suspend(campaignId: string, userId: string) {
+    await this._assertOwner(campaignId, userId)
+    const result = await db.campaign.updateMany({
+      where: { id: campaignId, status: 'ACTIVE' },
+      data: { status: 'SUSPENDED_OWNER', suspendedAt: new Date(), version: { increment: 1 } },
+    })
+    if (result.count === 0) throw { statusCode: 409, message: 'Only an active campaign can be suspended' }
+    return this.get(campaignId)
+  }
+
+  async resume(campaignId: string, userId: string) {
+    await this._assertOwner(campaignId, userId)
+    const result = await db.campaign.updateMany({
+      where: { id: campaignId, status: 'SUSPENDED_OWNER' },
+      data: { status: 'ACTIVE', suspendedAt: null, version: { increment: 1 } },
+    })
+    if (result.count === 0) throw { statusCode: 409, message: 'Only an owner-suspended campaign can be resumed' }
+    return this.get(campaignId)
+  }
+
+  async withdraw(campaignId: string, userId: string) {
+    await this._assertOwner(campaignId, userId)
+    const result = await db.campaign.updateMany({
+      where: { id: campaignId, status: { in: ['ACTIVE', 'SUSPENDED_OWNER'] } },
+      data: { status: 'WITHDRAWN', withdrawnAt: new Date(), version: { increment: 1 } },
+    })
+    if (result.count === 0) throw { statusCode: 409, message: 'Campaign cannot be withdrawn from its current state' }
+    return this.get(campaignId)
+  }
+
+  async listPosts(campaignId: string, opts: { cursor?: string; limit?: number }) {
+    const limit = normalizeLimit(opts.limit)
+    const cursor = decodeCursor(opts.cursor)
+
+    const posts = await db.post.findMany({
+      where: {
+        campaignId,
+        deletedAt: null,
+        ...(cursor
+          ? {
+              OR: [
+                { createdAt: { lt: new Date(cursor.createdAt) } },
+                { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+    })
+
+    const hasMore = posts.length > limit
+    const items = hasMore ? posts.slice(0, limit) : posts
+    const last = items[items.length - 1]
+    const nextCursor = hasMore && last ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id }) : null
+
+    return { data: items, meta: { hasMore, nextCursor } }
+  }
+
+  // How this candidate answered various polls — 02_PRODUCT_REQUIREMENTS.md
+  // treats this as a primary way to learn about a candidate. Only
+  // COMPLETED responses to PUBLIC-identityDisclosure, PUBLIC/AUTHENTICATED-
+  // visibility polls are ever returned: PollResponse always stores
+  // respondentId server-side regardless of disclosure level (05_DOMAIN_MODEL.md
+  // "PollIdentityDisclosure" — that's confidential, not anonymous), but
+  // publicly attributing an answer to this specific person on their own
+  // profile is only honest when the poll's own disclosure model promised
+  // that. PRIVATE_TO_PLATFORM/PSEUDONYMOUS responses exist in the same
+  // table and are deliberately excluded here.
+  async listPollResponses(campaignId: string, opts: { cursor?: string; limit?: number }) {
+    const campaign = await db.campaign.findUnique({ where: { id: campaignId }, select: { ownerId: true } })
+    if (!campaign) throw { statusCode: 404, message: 'Campaign not found' }
+
+    const limit = normalizeLimit(opts.limit)
+    const cursor = decodeCursor(opts.cursor)
+
+    const responses = await db.pollResponse.findMany({
+      where: {
+        respondentId: campaign.ownerId,
+        status: 'COMPLETED',
+        poll: {
+          identityDisclosure: 'PUBLIC',
+          visibility: { in: ['PUBLIC', 'AUTHENTICATED'] },
+        },
+        ...(cursor
+          ? {
+              OR: [
+                { completedAt: { lt: new Date(cursor.createdAt) } },
+                { completedAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      include: {
+        poll: { select: { purpose: true, ownerType: true, slug: true } },
+        answers: {
+          where: { isCurrent: true },
+          include: { pollQuestion: { include: { questionVersion: true } } },
+        },
+      },
+    })
+
+    const hasMore = responses.length > limit
+    const items = hasMore ? responses.slice(0, limit) : responses
+    const last = items[items.length - 1]
+    const nextCursor =
+      hasMore && last?.completedAt ? encodeCursor({ createdAt: last.completedAt.toISOString(), id: last.id }) : null
+
+    return {
+      data: items.map((r) => ({
+        pollId: r.pollId,
+        pollSlug: r.poll.slug ?? null,
+        pollPurpose: r.poll.purpose,
+        pollOwnerType: r.poll.ownerType,
+        completedAt: r.completedAt,
+        answers: r.answers.map((a) => {
+          const q = a.pollQuestion.questionVersion
+          const optionsRaw = q?.optionsJson
+          const options = Array.isArray(optionsRaw)
+            ? optionsRaw.flatMap((item) => {
+                if (!item || typeof item !== 'object' || Array.isArray(item)) return []
+                const o = item as { value?: unknown; label?: unknown }
+                return [
+                  {
+                    value: String(o.value ?? ''),
+                    label: String(o.label ?? o.value ?? ''),
+                  },
+                ]
+              })
+            : null
+          return {
+            pollQuestionId: a.pollQuestionId,
+            wording: q?.wording ?? null,
+            answerType: q?.answerType ?? null,
+            options,
+            valueJson: a.valueJson,
+          }
+        }),
+      })),
+      meta: { hasMore, nextCursor },
+    }
+  }
+
+  // Readable summary with links to evidence, not a raw audit log — see
+  // 03_UX_PAGE_AND_FLOW_INVENTORY.md "Transparency record". Parties,
+  // endorsements and debates modules aren't implemented yet (later phases),
+  // so those arrays are real queries against real tables that simply have
+  // no rows to return until those write paths exist — not stubs.
+  async getTransparencyRecord(campaignId: string) {
+    const campaign = await db.campaign.findUnique({ where: { id: campaignId } })
+    if (!campaign) throw { statusCode: 404, message: 'Campaign not found' }
+
+    const [affiliationHistory, endorsements, completedResponses, debateParticipants, rankingSnapshots] =
+      await Promise.all([
+        db.partyAffiliationHistory.findMany({ where: { campaignId }, orderBy: { startAt: 'desc' } }),
+        db.endorsement.findMany({ where: { campaignId, revokedAt: null }, select: { id: true } }),
+        db.pollResponse.findMany({
+          where: { respondentId: campaign.ownerId, status: 'COMPLETED' },
+          select: { pollId: true },
+          distinct: ['pollId'],
+        }),
+        db.debateParticipant.findMany({ where: { campaignId }, select: { debateId: true } }),
+        db.rankingSnapshot.findMany({
+          where: { campaignId, windowType: { in: ['DAY', 'MONTH', 'YEAR', 'ALL_TIME'] } },
+          orderBy: { createdAt: 'desc' },
+        }),
+      ])
+
+    const rankingByWindow: Record<string, any> = {}
+    for (const snap of rankingSnapshots) {
+      if (!rankingByWindow[snap.windowType]) rankingByWindow[snap.windowType] = snap
+    }
+    const rankingSummary =
+      Object.keys(rankingByWindow).length === 0
+        ? null
+        : {
+            day: rankingByWindow.DAY ?? null,
+            month: rankingByWindow.MONTH ?? null,
+            year: rankingByWindow.YEAR ?? null,
+            allTime: rankingByWindow.ALL_TIME ?? null,
+          }
+
+    return {
+      campaignId,
+      partyAffiliationHistory: affiliationHistory.map((h) => ({ partyId: h.partyId, startAt: h.startAt, endAt: h.endAt })),
+      endorsementIds: endorsements.map((e) => e.id),
+      completedPollIds: completedResponses.map((r) => r.pollId),
+      debateIds: debateParticipants.map((p) => p.debateId),
+      rankingSummary,
+      generatedAt: new Date(),
+    }
+  }
+
+  private async _assertOwner(campaignId: string, userId: string) {
+    const campaign = await db.campaign.findUnique({ where: { id: campaignId }, select: { ownerId: true } })
+    if (!campaign) throw { statusCode: 404, message: 'Campaign not found' }
+    if (campaign.ownerId !== userId) throw { statusCode: 403, message: 'Not the campaign owner' }
+  }
+}

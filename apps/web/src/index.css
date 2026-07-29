@@ -1,0 +1,127 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Type scale — locked here as real classes, not re-invented per component
+ * (08_DESIGN_SYSTEM_AND_ACCESSIBILITY.md "typography family and scale").
+ * Reach for one of these by role; don't hand-roll an arbitrary size.
+ *
+ *   .display  — candidate hero name only
+ *   .h1       — page title / record title
+ *   .h2       — section title
+ *   body text defaults to text-sm; use text-xs/text-muted-foreground inline
+ *   for meta/captions rather than a class, they're one-off enough
+ *   .micro    — eyebrow label above a hero (e.g. "Candidate for President")
+ */
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 4%;
+
+    --surface: 0 0% 97%;
+    --surface-foreground: 240 6% 25%;
+
+    --muted: 240 5% 94%;
+    --muted-foreground: 240 4% 40%;
+
+    --accent: 240 5% 90%;
+    --accent-foreground: 240 6% 10%;
+
+    --border: 240 6% 88%;
+    --input-border: 240 6% 80%;
+
+    /* Civic blue — the one hue in the system, reserved for primary actions
+       (vote, submit, links) and focus rings. Deliberately not tied to a
+       partisan red/blue reading beyond "trustworthy institutional blue".
+       See CLAUDE.md UI refactor notes for why grayscale-only was replaced. */
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+    --ring: 221 83% 53%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+
+    --radius: 0.5rem;
+    --radius-sm: 0.25rem;
+    --radius-lg: 0.75rem;
+  }
+
+  .dark {
+    --background: 240 10% 4%;
+    --foreground: 0 0% 98%;
+
+    --surface: 240 8% 9%;
+    --surface-foreground: 240 5% 70%;
+
+    --muted: 240 6% 13%;
+    --muted-foreground: 240 5% 58%;
+
+    --accent: 240 5% 17%;
+    --accent-foreground: 0 0% 98%;
+
+    --border: 240 6% 18%;
+    --input-border: 240 5% 24%;
+
+    /* Lighter blue for dark-background contrast; foreground goes dark
+       (not white) since blue-500-range lightness fails AA with white text. */
+    --primary: 217 91% 60%;
+    --primary-foreground: 222 47% 11%;
+    --ring: 217 91% 60%;
+
+    --destructive: 0 63% 48%;
+    --destructive-foreground: 0 0% 98%;
+  }
+
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: 'Inter Variable', 'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer components {
+  .display {
+    @apply text-3xl font-bold tracking-tight;
+  }
+  .h1 {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+  .h2 {
+    @apply text-lg font-semibold;
+  }
+  .micro {
+    @apply text-[11px] uppercase tracking-wide text-muted-foreground font-medium;
+  }
+
+  /* 44×44 floor for icon-only / custom hit areas (08 mobile-first). */
+  .touch-target {
+    @apply inline-flex min-h-11 min-w-11 items-center justify-center;
+  }
+
+  /* Collection / directory rows — whole row is the control. */
+  .touch-row {
+    @apply -mx-2 flex gap-3 rounded-md px-3 py-3 transition-[background-color,transform] duration-150;
+    @apply hover:bg-accent/50 active:bg-accent active:scale-[0.99];
+  }
+
+  /* Page header: title block + primary action, stacks on narrow screens. */
+  .page-header {
+    @apply flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between;
+  }
+
+  .page-header-actions {
+    @apply flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end;
+  }
+
+  /* Record / flow primary action — full width on mobile, consistent bottom weight. */
+  .primary-action {
+    @apply w-full sm:w-auto;
+  }
+}

@@ -1,0 +1,129 @@
+CandidateVote:
+  type: object
+  required: [id, voterId, campaignId, decision, assuranceTier, policyVersion, createdAt]
+  properties:
+    id: { type: string }
+    voterId: { type: string }
+    campaignId: { type: string }
+    decision: { type: string, enum: [ACCEPTED, REJECTED] }
+    rejectionReason: { type: string, nullable: true }
+    assuranceTier: { type: string, enum: [LOW, STANDARD, ELEVATED, HIGH] }
+    policyVersion: { type: string }
+    createdAt: { type: string, format: date-time }
+    # Populated on the cast-vote response so the client can show acceptance
+    # and next-eligible-time together in one round trip — 02_PRODUCT_REQUIREMENTS.md
+    # "The interface shows acceptance, cooldown status and next eligible time."
+    nextEligibleAt: { type: string, format: date-time, nullable: true }
+    cooldownSeconds: { type: integer, nullable: true }
+
+VoteEligibility:
+  type: object
+  required: [campaignId, canVoteNow]
+  properties:
+    campaignId: { type: string }
+    canVoteNow: { type: boolean }
+    nextEligibleAt: { type: string, format: date-time, nullable: true }
+    cooldownSeconds: { type: integer, nullable: true }
+
+Election:
+  type: object
+  required: [id, kind, windowStart, windowEnd, status, resultState, version]
+  properties:
+    id: { type: string }
+    kind: { type: string, enum: [PRESIDENTIAL_RANKING, PARTY_LEADERSHIP] }
+    partyId: { type: string, nullable: true }
+    windowStart: { type: string, format: date-time }
+    windowEnd: { type: string, format: date-time }
+    status: { type: string, enum: [SCHEDULED, OPEN, CLOSED, CERTIFIED, CANCELED] }
+    resultState: { type: string, enum: [LIVE_PROVISIONAL, DELAYED_PROVISIONAL, UNDER_REVIEW, ADJUSTED, CERTIFIED, ARCHIVED] }
+    methodologyVersion: { type: string }
+    version: { type: integer }
+
+ElectionCandidate:
+  type: object
+  required: [id, electionId, campaignId, eligibilityStatus]
+  properties:
+    id: { type: string }
+    electionId: { type: string }
+    campaignId: { type: string }
+    eligibilityStatus: { type: string, enum: [PENDING, ELIGIBLE, INELIGIBLE, WITHDRAWN] }
+    ballotOrder: { type: integer, nullable: true }
+    candidacyStatement: { type: string, nullable: true }
+    acceptedAt: { type: string, format: date-time, nullable: true }
+    removedAt: { type: string, format: date-time, nullable: true }
+
+ElectionBallot:
+  type: object
+  required: [id, electionId, voterId, assuranceTier, policyVersion, createdAt]
+  properties:
+    id: { type: string }
+    electionId: { type: string }
+    voterId: { type: string }
+    assuranceTier: { type: string, enum: [LOW, STANDARD, ELEVATED, HIGH] }
+    policyVersion: { type: string }
+    createdAt: { type: string, format: date-time }
+
+CastBallotInput:
+  type: object
+  required: [electionCandidateIds]
+  description: Order encodes ranking where the election's ballot type uses one.
+  properties:
+    electionCandidateIds:
+      type: array
+      minItems: 1
+      items: { type: string }
+
+ElectionResults:
+  type: object
+  required: [electionId, resultState, methodologyVersion, candidates, generatedAt]
+  properties:
+    electionId: { type: string }
+    resultState: { type: string, enum: [LIVE_PROVISIONAL, DELAYED_PROVISIONAL, UNDER_REVIEW, ADJUSTED, CERTIFIED, ARCHIVED] }
+    methodologyVersion: { type: string }
+    candidates:
+      type: array
+      description: Ranked descending by voteCount; rank 1 is the winner.
+      items:
+        type: object
+        required: [electionCandidateId, campaignId, voteCount, rank]
+        properties:
+          electionCandidateId:
+            type: string
+            description: >-
+              A real ElectionCandidate.id for PARTY_LEADERSHIP (a real
+              admitted-candidate row). For PRESIDENTIAL_RANKING this equals
+              campaignId — there is no admission step for that kind, every
+              campaign runs by default, so no ElectionCandidate row exists
+              to reference.
+          campaignId: { type: string }
+          voteCount: { type: integer }
+          rank: { type: integer }
+    generatedAt: { type: string, format: date-time }
+
+CurrentPresident:
+  type: object
+  required: [electionId, campaignId, termStart, termEnd, voteCount, isProvisional]
+  description: >-
+    isProvisional is true while the term is still in progress (the
+    incumbent could still be overtaken before the term closes); false once
+    the term is CERTIFIED.
+  properties:
+    electionId: { type: string }
+    campaignId: { type: string }
+    termStart: { type: string, format: date-time }
+    termEnd: { type: string, format: date-time }
+    voteCount: { type: integer }
+    isProvisional: { type: boolean }
+
+RankingEntry:
+  type: object
+  required: [campaignId, windowType, periodKey, rank, voteCount, resultState, methodologyVersion]
+  properties:
+    campaignId: { type: string }
+    windowType: { type: string, enum: [DAY, MONTH, YEAR, ALL_TIME] }
+    periodKey: { type: string }
+    rank: { type: integer }
+    voteCount: { type: integer }
+    resultState: { type: string, enum: [LIVE_PROVISIONAL, DELAYED_PROVISIONAL, UNDER_REVIEW, ADJUSTED, CERTIFIED, ARCHIVED] }
+    methodologyVersion: { type: string }
+    finalizedAt: { type: string, format: date-time, nullable: true }

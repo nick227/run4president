@@ -1,0 +1,39 @@
+Unauthorized:
+  description: Not authenticated
+  content:
+    application/json:
+      schema: { $ref: './schemas/common.yaml#/ErrorResponse' }
+
+Forbidden:
+  description: Authenticated but not permitted to perform this action
+  content:
+    application/json:
+      schema: { $ref: './schemas/common.yaml#/ErrorResponse' }
+
+NotFound:
+  description: Resource does not exist, or is not visible to the caller
+  content:
+    application/json:
+      schema: { $ref: './schemas/common.yaml#/ErrorResponse' }
+
+Conflict:
+  description: Stale version, duplicate request, or a state transition that is no longer valid
+  content:
+    application/json:
+      schema: { $ref: './schemas/common.yaml#/ErrorResponse' }
+
+CooldownActive:
+  description: >-
+    Vote-like action rejected because the actor is inside a cooldown or
+    eligibility window. The error body's `code` is COOLDOWN_ACTIVE or
+    ELIGIBILITY_FAILED; internal risk/trust reasoning is never included
+    (11_SECURITY_PRIVACY_AND_GOVERNANCE.md).
+  content:
+    application/json:
+      schema: { $ref: './schemas/common.yaml#/ErrorResponse' }
+
+ValidationFailed:
+  description: Request body failed schema or business-rule validation
+  content:
+    application/json:
+      schema: { $ref: './schemas/common.yaml#/ErrorResponse' }

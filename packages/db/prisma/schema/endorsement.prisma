@@ -1,0 +1,53 @@
+enum EndorserType {
+  USER
+  PARTY
+  ORGANIZATION
+}
+
+// Approved external organizations that may endorse a candidate. Deliberately
+// minimal — full organization profiles/verification are out of scope for
+// launch; this exists only so ORGANIZATION endorsements have something real
+// to point at (see review item 12 — an endorser type that cannot identify
+// its endorser is not allowed to ship).
+model Organization {
+  id         String   @id @default(cuid())
+  name       String
+  handle     String   @unique
+  isApproved Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  endorsementsGiven Endorsement[]
+
+  @@index([isApproved])
+}
+
+// Domain invariant NOT expressible in Postgres DDL — enforce in the
+// application command layer and cover with transaction tests before launch:
+//   exactly one of endorserUserId / endorserPartyId / endorserOrganizationId
+//   must be set, and it must match endorserType.
+model Endorsement {
+  id                     String       @id @default(cuid())
+  endorserType           EndorserType
+  endorserUserId         String?
+  endorserPartyId        String?
+  endorserOrganizationId String?
+  campaignId             String
+  // Idempotency key for the "give endorsement" command.
+  requestId              String?      @unique
+  statement              String?      @db.Text
+  visibility             Visibility   @default(PUBLIC)
+  createdAt              DateTime     @default(now())
+  revokedAt              DateTime?
+
+  // SetNull on the endorser side: the endorsement record itself persists
+  // (with revokedAt as its tombstone) even if the endorser identity is
+  // later detached — matches 05_DOMAIN_MODEL.md "Deletion and historical
+  // integrity" (detached personal identifiers, not deleted history rows).
+  endorserUser         User?         @relation("EndorserUser", fields: [endorserUserId], references: [id], onDelete: SetNull)
+  endorserParty        Party?        @relation(fields: [endorserPartyId], references: [id], onDelete: SetNull)
+  endorserOrganization Organization? @relation(fields: [endorserOrganizationId], references: [id], onDelete: SetNull)
+  campaign             Campaign      @relation("EndorsedCampaign", fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([campaignId])
+}

@@ -1,0 +1,56 @@
+Conversation:
+  type: object
+  required: [id, isGroup, createdAt]
+  properties:
+    id: { type: string }
+    isGroup: { type: boolean }
+    participants:
+      type: array
+      items:
+        type: object
+        properties:
+          userId: { type: string }
+          requestState: { type: string, enum: [INVITER, INVITED, ACCEPTED, DECLINED, BLOCKED, LEFT, REMOVED] }
+    unreadCount: { type: integer, description: Unread count for the calling user. }
+    createdAt: { type: string, format: date-time }
+
+CreateConversationInput:
+  type: object
+  required: [participantUserIds]
+  description: >-
+    For non-group conversations the server computes the deterministic
+    directKey from the sorted participant pair and returns the existing
+    Conversation if one already exists, rather than creating a duplicate.
+  properties:
+    participantUserIds:
+      type: array
+      minItems: 1
+      items: { type: string }
+
+Message:
+  type: object
+  required: [id, channelId, sequence, senderId, body, status, createdAt]
+  properties:
+    id: { type: string }
+    channelId: { type: string }
+    sequence: { type: string, description: BigInt serialized as a string. }
+    senderId: { type: string }
+    clientId: { type: string, nullable: true }
+    body: { type: string }
+    attachmentMediaId: { type: string, nullable: true }
+    status: { type: string, enum: [SENT, DELIVERED, REMOVED] }
+    createdAt: { type: string, format: date-time }
+
+SendMessageInput:
+  type: object
+  required: [body]
+  properties:
+    body: { type: string, minLength: 1, maxLength: 4000 }
+    clientId: { type: string, description: "Client-generated ID for optimistic-send reconciliation, unique per (channel, sender)." }
+    attachmentMediaId: { type: string }
+
+MarkReadInput:
+  type: object
+  required: [upToSequence]
+  properties:
+    upToSequence: { type: string, description: BigInt serialized as a string. }

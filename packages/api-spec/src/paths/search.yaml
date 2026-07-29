@@ -1,0 +1,35 @@
+collection:
+  get:
+    operationId: search
+    summary: Search.
+    security: []
+    tags: [search]
+    description: Global, cross-resource search. Ranking must follow documented, auditable neutrality safeguards (11_SECURITY_PRIVACY_AND_GOVERNANCE.md).
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/SearchQuery'
+      - in: query
+        name: type
+        schema: { type: string }
+        description: Comma-separated resource types, e.g. "campaigns,parties,polls,debates,topics,questions,posts".
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+    responses:
+      '200':
+        description: Mixed-type search results
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items:
+                    type: object
+                    required: [type, id]
+                    properties:
+                      type: { type: string }
+                      id: { type: string }
+                      summary: { type: object }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }

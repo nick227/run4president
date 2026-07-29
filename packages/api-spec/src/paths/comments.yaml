@@ -1,0 +1,72 @@
+collection:
+  get:
+    operationId: listComments
+    summary: List comments.
+    security: []
+    tags: [comments]
+    description: Same Comment entity model reused across posts, candidates, polls, parties, media and archived debates.
+    parameters:
+      - in: query
+        name: subjectType
+        required: true
+        schema: { type: string, enum: [POST, CAMPAIGN, POLL, PARTY, MEDIA, DEBATE_ARCHIVE] }
+      - in: query
+        name: subjectId
+        required: true
+        schema: { type: string }
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+    responses:
+      '200':
+        description: Paginated, threaded comments
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Comment' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '400': { $ref: '../openapi.yaml#/components/responses/ValidationFailed' }
+  post:
+    operationId: createComment
+    summary: Create comment.
+    tags: [comments]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateCommentInput' }
+    responses:
+      '201':
+        description: Comment created
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Comment' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+byId:
+  delete:
+    operationId: deleteComment
+    summary: Delete comment.
+    tags: [comments]
+    parameters:
+      - in: path
+        name: commentId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Soft-deleted
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }

@@ -1,0 +1,104 @@
+Visibility: &Visibility
+  type: string
+  enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, CONVERSATION_PARTICIPANTS, MODERATORS, ADMINISTRATORS, SYSTEM_ONLY]
+
+ModerationState: &ModerationState
+  type: string
+  enum: [CLEAN, FLAGGED, UNDER_REVIEW, REMOVED]
+
+Post:
+  type: object
+  required: [id, authorType, kind, visibility, moderationState, createdAt]
+  properties:
+    id: { type: string }
+    authorType: { type: string, enum: [CAMPAIGN, SYSTEM] }
+    campaignId: { type: string, nullable: true }
+    body: { type: string, nullable: true }
+    kind:
+      type: string
+      enum: [TEXT, IMAGE, AUDIO, VIDEO, POLL_SHARE, DEBATE_ANNOUNCEMENT, PARTY_UPDATE, MILESTONE]
+    visibility: *Visibility
+    mediaIds:
+      type: array
+      items: { type: string }
+    topicIds:
+      type: array
+      items: { type: string }
+    editedAt: { type: string, format: date-time, nullable: true }
+    moderationState: *ModerationState
+    createdAt: { type: string, format: date-time }
+    updatedAt: { type: string, format: date-time }
+
+CreatePostInput:
+  type: object
+  required: [body, kind]
+  description: Same command backs the full Form, compact composer, and Flow-embedded post creation.
+  properties:
+    campaignId: { type: string }
+    body: { type: string, minLength: 1, maxLength: 5000 }
+    kind:
+      type: string
+      enum: [TEXT, IMAGE, AUDIO, VIDEO, POLL_SHARE, PARTY_UPDATE]
+    visibility: *Visibility
+    mediaIds:
+      type: array
+      items: { type: string }
+    topicIds:
+      type: array
+      items: { type: string }
+
+UpdatePostInput:
+  type: object
+  properties:
+    body: { type: string, minLength: 1, maxLength: 5000 }
+    visibility: *Visibility
+
+Media:
+  type: object
+  required: [id, kind, status, moderationState, createdAt]
+  properties:
+    id: { type: string }
+    kind: { type: string, enum: [IMAGE, AUDIO, VIDEO, FILE] }
+    status: { type: string, enum: [UPLOADING, PROCESSING, READY, FAILED, REMOVED] }
+    url: { type: string, nullable: true }
+    thumbnailUrl: { type: string, nullable: true }
+    durationSeconds: { type: integer, nullable: true }
+    width: { type: integer, nullable: true }
+    height: { type: integer, nullable: true }
+    captionsUrl: { type: string, nullable: true }
+    transcriptUrl: { type: string, nullable: true }
+    moderationState: *ModerationState
+    createdAt: { type: string, format: date-time }
+
+CreateMediaUploadInput:
+  type: object
+  required: [kind, filename, contentType]
+  description: >-
+    Issues a Media row in UPLOADING state plus a scoped upload target — API
+    payloads reference media entities, never raw local paths
+    (10_API_EVENT_AND_DATA_CONTRACTS.md "File and media references").
+  properties:
+    kind: { type: string, enum: [IMAGE, AUDIO, VIDEO, FILE] }
+    filename: { type: string }
+    contentType: { type: string }
+
+MediaUploadTarget:
+  type: object
+  required: [mediaId, uploadUrl, method]
+  properties:
+    mediaId: { type: string }
+    uploadUrl: { type: string }
+    method: { type: string, enum: [PUT, POST] }
+    headers:
+      type: object
+      additionalProperties: { type: string }
+
+Topic:
+  type: object
+  required: [id, slug, name]
+  properties:
+    id: { type: string }
+    slug: { type: string }
+    name: { type: string }
+    description: { type: string, nullable: true }
+    parentId: { type: string, nullable: true }

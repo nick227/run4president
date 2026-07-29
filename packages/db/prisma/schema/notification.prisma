@@ -1,0 +1,34 @@
+enum NotificationType {
+  NEW_FOLLOW
+  NEW_COMMENT
+  NEW_RESPONSE
+  MENTION
+  VOTE_RECEIVED
+  POLL_INVITE
+  DEBATE_CHALLENGE
+  DEBATE_STARTING
+  PARTY_UPDATE
+  MODERATION_NOTICE
+  MESSAGE_RECEIVED
+  SYSTEM
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  userId      String
+  type        NotificationType
+  actorId     String?
+  subjectType String?
+  subjectId   String?
+  groupKey    String?
+  isRead      Boolean          @default(false)
+  readAt      DateTime?
+  payloadJson Json?
+  createdAt   DateTime         @default(now())
+
+  user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead, createdAt])
+  @@index([userId, groupKey])
+}

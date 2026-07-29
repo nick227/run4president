@@ -1,0 +1,113 @@
+// Report -> ModerationCase -> ModerationAction. Every consequential
+// intervention records actor, reason, timestamp per
+// 11_SECURITY_PRIVACY_AND_GOVERNANCE.md "Moderation governance".
+
+enum ReportReasonCategory {
+  SPAM
+  HARASSMENT
+  MISINFORMATION
+  HATE_SPEECH
+  IMPERSONATION
+  VIOLENCE
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ModerationCaseStatus {
+  OPEN
+  IN_REVIEW
+  ACTION_TAKEN
+  DISMISSED
+  APPEALED
+  APPEAL_RESOLVED
+}
+
+enum ModerationPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum ModerationActionType {
+  WARN
+  HIDE_CONTENT
+  REMOVE_CONTENT
+  SUSPEND_CAMPAIGN
+  SUSPEND_USER
+  MUTE_PARTICIPANT
+  REMOVE_PARTICIPANT
+  LOCK_COMMENTARY
+  TERMINATE_EVENT
+  OVERRIDE_APPEAL
+}
+
+model Report {
+  id             String               @id @default(cuid())
+  reporterId     String
+  subjectType    String
+  subjectId      String
+  reasonCategory ReportReasonCategory
+  details        String?              @db.Text
+  status         ReportStatus         @default(OPEN)
+  caseId         String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  reporter User            @relation("ReporterReports", fields: [reporterId], references: [id], onDelete: Restrict)
+  case     ModerationCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
+
+  @@index([subjectType, subjectId])
+  @@index([status])
+}
+
+model ModerationCase {
+  id              String               @id @default(cuid())
+  subjectType     String
+  subjectId       String
+  status          ModerationCaseStatus @default(OPEN)
+  assignedToId    String?
+  priority        ModerationPriority   @default(NORMAL)
+  ruleCode        String?
+  policyVersion   String?
+  resolutionNotes String?              @db.Text
+  resolvedAt      DateTime?
+  // Optimistic concurrency — two moderators resolving/assigning concurrently
+  // must not silently clobber each other.
+  version         Int                  @default(1)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  assignedTo User?              @relation("AssignedModerator", fields: [assignedToId], references: [id], onDelete: SetNull)
+  reports    Report[]
+  actions    ModerationAction[]
+
+  @@index([status, priority])
+  @@index([subjectType, subjectId])
+}
+
+model ModerationAction {
+  id         String               @id @default(cuid())
+  caseId     String
+  actorId    String
+  actionType ModerationActionType
+  // Idempotency key — a retried moderation command must not double-apply
+  // (e.g. suspend twice, double-count a strike).
+  requestId  String?              @unique
+  reasonCode String?
+  targetType String
+  targetId   String
+  createdAt  DateTime             @default(now())
+
+  case  ModerationCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  actor User           @relation("ModerationActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([caseId])
+  @@index([targetType, targetId])
+}

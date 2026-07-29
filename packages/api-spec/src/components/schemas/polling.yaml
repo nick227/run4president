@@ -1,0 +1,133 @@
+Poll:
+  type: object
+  required: [id, ownerType, audience, visibility, identityDisclosure, status, version]
+  properties:
+    id: { type: string }
+    slug: { type: string, nullable: true, description: "Stable handle for well-known polls (e.g. political-direction). Null for ordinary polls." }
+    ownerType: { type: string, enum: [PLATFORM, CAMPAIGN, PARTY] }
+    ownerCampaignId: { type: string, nullable: true }
+    ownerPartyId: { type: string, nullable: true }
+    debateId: { type: string, nullable: true }
+    purpose: { type: string, nullable: true }
+    audience: { type: string, enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, INVITE_ONLY] }
+    visibility: { type: string, enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, CONVERSATION_PARTICIPANTS, MODERATORS, ADMINISTRATORS, SYSTEM_ONLY] }
+    # See 05_DOMAIN_MODEL.md decisions log — this is honestly "does the
+    # platform link your answer to you," not "is this truly anonymous."
+    identityDisclosure: { type: string, enum: [PUBLIC, PRIVATE_TO_PLATFORM, PSEUDONYMOUS] }
+    startAt: { type: string, format: date-time, nullable: true }
+    endAt: { type: string, format: date-time, nullable: true }
+    allowPartialCompletion: { type: boolean }
+    allowRevision: { type: boolean }
+    resultVisibility: { type: string, enum: [LIVE, ON_CLOSE, MANUAL] }
+    methodologyVersion: { type: string }
+    status: { type: string, enum: [DRAFT, SCHEDULED, ACTIVE, CLOSED, ARCHIVED, CANCELED] }
+    version: { type: integer }
+    questions:
+      type: array
+      items: { $ref: './polling.yaml#/PollQuestion' }
+
+CreatePollInput:
+  type: object
+  required: [ownerType, questions]
+  description: Same command backs the poll-creation Flow and the admin Form.
+  properties:
+    ownerType: { type: string, enum: [PLATFORM, CAMPAIGN, PARTY] }
+    ownerCampaignId: { type: string }
+    ownerPartyId: { type: string }
+    purpose: { type: string, maxLength: 2000 }
+    slug: { type: string, maxLength: 64, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', description: "Optional stable handle for well-known platform polls." }
+    audience: { type: string, enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, INVITE_ONLY] }
+    identityDisclosure: { type: string, enum: [PUBLIC, PRIVATE_TO_PLATFORM, PSEUDONYMOUS] }
+    allowPartialCompletion: { type: boolean, default: true }
+    allowRevision: { type: boolean, default: false }
+    resultVisibility: { type: string, enum: [LIVE, ON_CLOSE, MANUAL] }
+    startAt: { type: string, format: date-time }
+    endAt: { type: string, format: date-time }
+    questions:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        required: [questionVersionId, order]
+        properties:
+          questionVersionId: { type: string, description: Question.id — each row IS one immutable version. }
+          order: { type: integer }
+          config: { type: object, additionalProperties: true }
+
+UpdatePollInput:
+  type: object
+  required: [version]
+  properties:
+    purpose: { type: string, maxLength: 2000 }
+    audience: { type: string, enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, INVITE_ONLY] }
+    startAt: { type: string, format: date-time }
+    endAt: { type: string, format: date-time }
+    version: { type: integer }
+
+PollQuestion:
+  type: object
+  required: [id, pollId, questionVersionId, order]
+  properties:
+    id: { type: string }
+    pollId: { type: string }
+    questionVersionId: { type: string }
+    order: { type: integer }
+    question: { $ref: './question-bank.yaml#/Question' }
+
+PollResponse:
+  type: object
+  required: [id, pollId, respondentId, status, startedAt]
+  properties:
+    id: { type: string }
+    pollId: { type: string }
+    respondentId: { type: string }
+    policyVersion: { type: string, nullable: true, description: Set only for polls with a real eligibility policy — mirrors assuranceTier's optionality. }
+    status: { type: string, enum: [IN_PROGRESS, COMPLETED, ABANDONED] }
+    startedAt: { type: string, format: date-time }
+    completedAt: { type: string, format: date-time, nullable: true }
+    answers:
+      type: array
+      items: { $ref: './polling.yaml#/PollAnswer' }
+
+PollAnswer:
+  type: object
+  required: [id, pollResponseId, pollQuestionId, revision, valueJson, isCurrent, createdAt]
+  properties:
+    id: { type: string }
+    pollResponseId: { type: string }
+    pollQuestionId: { type: string }
+    revision: { type: integer }
+    valueJson: {}
+    isCurrent: { type: boolean }
+    createdAt: { type: string, format: date-time }
+
+SubmitPollAnswerInput:
+  type: object
+  required: [valueJson]
+  description: >-
+    Inserts a new PollAnswer revision. If allowRevision is false and a
+    current answer already exists for this question, the command rejects
+    with CONFLICT rather than silently overwriting.
+  properties:
+    requestId: { type: string, description: Idempotency key — protects a revision insert against a retried request creating a spurious extra revision. }
+    valueJson: {}
+
+PollResults:
+  type: object
+  required: [pollId, resultState, methodologyVersion, generatedAt]
+  properties:
+    pollId: { type: string }
+    resultState: { type: string, enum: [LIVE_PROVISIONAL, DELAYED_PROVISIONAL, UNDER_REVIEW, ADJUSTED, CERTIFIED, ARCHIVED] }
+    methodologyVersion: { type: string }
+    sampleSize: { type: integer }
+    questions:
+      type: array
+      items:
+        type: object
+        properties:
+          pollQuestionId: { type: string }
+          # additionalProperties: true — see river.yaml's RiverItem.renderPayload
+          # comment; a bare `type: object` gets stripped to {} by Fastify's
+          # response serializer.
+          tally: { type: object, additionalProperties: true }
+    generatedAt: { type: string, format: date-time }

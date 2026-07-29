@@ -1,0 +1,34 @@
+Endorsement:
+  type: object
+  required: [id, endorserType, campaignId, visibility, createdAt]
+  properties:
+    id: { type: string }
+    endorserType: { type: string, enum: [USER, PARTY, ORGANIZATION] }
+    endorserUserId: { type: string, nullable: true }
+    endorserPartyId: { type: string, nullable: true }
+    endorserOrganizationId: { type: string, nullable: true }
+    campaignId: { type: string }
+    statement: { type: string, nullable: true }
+    visibility:
+      type: string
+      enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, CONVERSATION_PARTICIPANTS, MODERATORS, ADMINISTRATORS, SYSTEM_ONLY]
+    createdAt: { type: string, format: date-time }
+    revokedAt: { type: string, format: date-time, nullable: true }
+
+CreateEndorsementInput:
+  type: object
+  required: [endorserType, campaignId]
+  description: >-
+    endorserType determines which endorser id the server fills in from the
+    authenticated actor/party/org context — the caller does not pass
+    endorser*Id directly.
+  properties:
+    requestId: { type: string, description: Idempotency key — an endorsement has no natural dedup key. }
+    endorserType: { type: string, enum: [USER, PARTY, ORGANIZATION] }
+    endorserPartyId: { type: string, description: Required when endorserType is PARTY and caller is a party leader/moderator. }
+    endorserOrganizationId: { type: string, description: Required when endorserType is ORGANIZATION. }
+    campaignId: { type: string }
+    statement: { type: string, maxLength: 1000 }
+    visibility:
+      type: string
+      enum: [PUBLIC, AUTHENTICATED, PARTY_MEMBERS, CONVERSATION_PARTICIPANTS, MODERATORS, ADMINISTRATORS, SYSTEM_ONLY]

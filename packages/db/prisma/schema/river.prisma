@@ -1,0 +1,68 @@
+// Dedicated read-optimized projection table for the authenticated home
+// feed. Populated/updated/removed by an idempotent worker consuming
+// DomainEventOutbox — the read path must never join source tables live
+// (02_PRODUCT_REQUIREMENTS.md "River", 07 doc "River projection").
+
+enum RiverCreatorType {
+  CAMPAIGN
+  SYSTEM
+}
+
+model RiverItem {
+  id                  String           @id @default(cuid())
+  sourceEntityType    String
+  sourceEntityId      String
+  sourceEntityVersion Int
+  creatorType         RiverCreatorType
+  creatorCampaignId   String?
+  partyId             String?
+  publishedAt         DateTime
+  updatedAt           DateTime         @updatedAt
+  visibility          Visibility       @default(PUBLIC)
+  scoreInputsJson     Json?
+  resolvedScore       Float?
+  renderKind          String
+  // Minimum safe display data the card needs to render without a live join
+  // back to source tables: creator display snapshot, text excerpt, media
+  // references, poll summary, debate state, available actions, labels and
+  // timestamps. The worker rewrites this whenever source data relevant to
+  // display changes (edit, moderation, vote-count refresh, etc.) — without
+  // it, the River read endpoint would have to join source entities and the
+  // architecture rule above would be violated in practice even though the
+  // table exists.
+  renderPayloadJson   Json
+  moderationState     ModerationState  @default(CLEAN)
+  schemaVersion       Int              @default(1)
+  // Worker upsert key — makes re-projection of the same domain event a
+  // no-op instead of a duplicate row.
+  dedupeKey           String           @unique
+  // One domain event produces at most one River item. If a future event
+  // type legitimately needs to fan out to multiple items, model that as
+  // multiple outbox rows (one per resulting item) rather than relaxing
+  // this constraint.
+  producingEventId    String           @unique
+  projectionVersion   Int              @default(1)
+  createdAt           DateTime         @default(now())
+
+  creatorCampaign Campaign?        @relation("RiverItemCreatorCampaign", fields: [creatorCampaignId], references: [id], onDelete: SetNull)
+  party           Party?           @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  topics          RiverItemTopic[]
+
+  // Primary feed-page query: visibility filter + cursor on (publishedAt, id).
+  @@index([visibility, publishedAt, id])
+  @@index([creatorCampaignId])
+  @@index([partyId])
+  @@index([sourceEntityType, sourceEntityId])
+}
+
+model RiverItemTopic {
+  id          String @id @default(cuid())
+  riverItemId String
+  topicId     String
+
+  riverItem RiverItem @relation(fields: [riverItemId], references: [id], onDelete: Cascade)
+  topic     Topic     @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  @@unique([riverItemId, topicId])
+  @@index([topicId])
+}

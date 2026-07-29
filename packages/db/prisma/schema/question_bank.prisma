@@ -1,0 +1,58 @@
+// The stock question bank — a first-class product/data asset per
+// 06_VOTING_POLLING_AND_ELECTIONS.md. Designed for tens of thousands of
+// versioned rows with search/taxonomy access, so (code, version) is the
+// stable identity and every edit creates a new version rather than mutating.
+
+enum AnswerType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  YES_NO
+  SCALE
+  RANKING
+  SHORT_TEXT
+  LONG_TEXT
+  NUMERIC
+  CANDIDATE_PICKER
+  PARTY_PICKER
+  TOPIC_PICKER
+}
+
+enum QuestionStatus {
+  DRAFT
+  EDITORIAL_REVIEW
+  ACTIVE
+  REVISED
+  DEPRECATED
+  RESTRICTED
+}
+
+model Question {
+  id                String         @id @default(cuid())
+  code              String
+  version           Int
+  wording           String         @db.Text
+  answerType        AnswerType
+  optionsJson       Json?
+  topicId           String?
+  framingNotes      String?        @db.Text
+  readingLevel      String?
+  audience          String?
+  source            String?
+  status            QuestionStatus @default(DRAFT)
+  locale            String         @default("en")
+  previousVersionId String?
+  // Denormalized cache maintained by a worker off PollQuestion counts — not
+  // authoritative; safe to recompute, never read as a source of truth.
+  usageCount        Int            @default(0)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  topic           Topic?         @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  previousVersion Question?      @relation("QuestionVersionHistory", fields: [previousVersionId], references: [id], onDelete: Restrict)
+  laterVersions   Question[]     @relation("QuestionVersionHistory")
+  pollQuestions   PollQuestion[]
+
+  @@unique([code, version])
+  @@index([status, locale])
+  @@index([topicId])
+}

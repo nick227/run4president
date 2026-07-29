@@ -1,0 +1,114 @@
+// Auth identity + restricted human-assurance evidence.
+// Kept separate from Campaign (public candidate identity) per 05_DOMAIN_MODEL.md
+// "Identity, campaign and person boundary" — never collapse these.
+
+enum IdentityAssuranceStatus {
+  UNVERIFIED
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+enum AssuranceMethod {
+  EMAIL
+  PHONE
+  DOCUMENT
+  MANUAL_REVIEW
+}
+
+// Declared per consequential action, not stored as a permanent label on the
+// person — see 06_VOTING_POLLING_AND_ELECTIONS.md "Eligibility tiers".
+enum AssuranceTier {
+  LOW
+  STANDARD
+  ELEVATED
+  HIGH
+}
+
+// Platform role, distinct from PartyMembershipRole (party-scoped) and
+// ModerationCase.assignedTo (case-scoped). Backs the `adminAuth` security
+// scheme in the OpenAPI spec — ADMIN and MODERATOR both pass it.
+enum UserRole {
+  MEMBER
+  MODERATOR
+  ADMIN
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  role         UserRole  @default(MEMBER)
+  isVerified   Boolean   @default(false)
+  suspendedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  campaign                   Campaign?
+  identityAssurance          IdentityAssurance?        @relation("IdentityAssuranceOwner")
+  identityAssurancesReviewed IdentityAssurance[]       @relation("IdentityAssuranceReviewer")
+  sessions                   Session[]
+  partyMemberships           PartyMembership[]
+  candidateVotes             CandidateVote[]           @relation("VoterCandidateVotes")
+  electionBallots            ElectionBallot[]
+  pollResponses              PollResponse[]
+  conversationsAsParticipant ConversationParticipant[]
+  messagesSent               Message[]
+  comments                   Comment[]
+  responses                  Response[]
+  follows                    Follow[]
+  notifications              Notification[]            @relation("NotificationRecipient")
+  notificationsAsActor       Notification[]            @relation("NotificationActor")
+  reportsFiled               Report[]                  @relation("ReporterReports")
+  moderationCasesAssigned    ModerationCase[]          @relation("AssignedModerator")
+  moderationActionsTaken     ModerationAction[]        @relation("ModerationActor")
+  drafts                     Draft[]
+  auditEventsAsActor         AuditEvent[]              @relation("AuditActorUser")
+  mediaOwned                 Media[]
+  endorsementsGiven          Endorsement[]             @relation("EndorserUser")
+
+  @@index([createdAt])
+}
+
+// Bearer tokens are hashed at rest — a DB leak must not expose active
+// sessions. Rotation links a renewed session back to the one it replaced.
+model Session {
+  id                 String    @id @default(cuid())
+  userId             String
+  tokenHash          String    @unique
+  deviceMetadataJson Json?
+  revokedAt          DateTime?
+  lastSeenAt         DateTime?
+  rotatedFromId      String?   @unique
+  expiresAt          DateTime
+  createdAt          DateTime  @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rotatedFrom Session? @relation("SessionRotation", fields: [rotatedFromId], references: [id])
+  rotatedTo   Session? @relation("SessionRotation")
+
+  @@index([userId])
+  @@index([revokedAt])
+}
+
+// Restricted access — public verification badges expose only approved
+// status/scope, never this record's raw fields (05_DOMAIN_MODEL.md).
+model IdentityAssurance {
+  id            String                  @id @default(cuid())
+  userId        String                  @unique
+  status        IdentityAssuranceStatus @default(UNVERIFIED)
+  method        AssuranceMethod?
+  riskScoreJson Json?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  verifiedAt    DateTime?
+  policyVersion String?
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  user       User  @relation("IdentityAssuranceOwner", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("IdentityAssuranceReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+}

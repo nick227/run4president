@@ -1,0 +1,48 @@
+Party:
+  type: object
+  required: [id, name, handle, status, version]
+  properties:
+    id: { type: string }
+    name: { type: string }
+    handle: { type: string }
+    platformStatement: { type: string, nullable: true }
+    leaderCampaignId: { type: string, nullable: true }
+    status: { type: string, enum: [ACTIVE, SUSPENDED, ARCHIVED] }
+    version: { type: integer }
+    createdAt: { type: string, format: date-time }
+
+CreatePartyInput:
+  type: object
+  required: [name, handle]
+  properties:
+    name: { type: string, minLength: 1, maxLength: 100 }
+    handle: { type: string, minLength: 3, maxLength: 40, pattern: '^[a-z0-9-]+$' }
+    platformStatement: { type: string, maxLength: 4000 }
+
+UpdatePartyInput:
+  type: object
+  required: [version]
+  properties:
+    name: { type: string, minLength: 1, maxLength: 100 }
+    platformStatement: { type: string, maxLength: 4000 }
+    leaderCampaignId: { type: string, nullable: true }
+    version: { type: integer }
+
+PartyMembership:
+  type: object
+  required: [id, partyId, userId, role, status, joinedAt]
+  properties:
+    id: { type: string }
+    partyId: { type: string }
+    userId: { type: string }
+    role: { type: string, enum: [MEMBER, MODERATOR, LEADER] }
+    status: { type: string, enum: [ACTIVE, LEFT, REMOVED] }
+    joinedAt: { type: string, format: date-time }
+    leftAt: { type: string, format: date-time, nullable: true }
+
+UpdatePartyMembershipInput:
+  type: object
+  description: Leader/moderator-only — role and status changes for a member other than yourself.
+  properties:
+    role: { type: string, enum: [MEMBER, MODERATOR, LEADER] }
+    status: { type: string, enum: [ACTIVE, REMOVED] }

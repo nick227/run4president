@@ -1,0 +1,165 @@
+collection:
+  get:
+    operationId: listConversations
+    summary: List conversations.
+    tags: [conversations]
+    description: Messaging inbox Collection.
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+    responses:
+      '200':
+        description: Conversations the caller participates in, most recent activity first
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Conversation' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+  post:
+    operationId: createConversation
+    summary: Create conversation.
+    tags: [conversations]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateConversationInput' }
+    responses:
+      '201':
+        description: Conversation created, or the existing canonical DM thread for this pair
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Conversation' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+byId:
+  get:
+    operationId: getConversation
+    summary: Get conversation.
+    tags: [conversations]
+    parameters:
+      - in: path
+        name: conversationId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Conversation detail
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Conversation' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+messages:
+  get:
+    operationId: listMessages
+    summary: List messages.
+    tags: [conversations]
+    description: Cursor is the channel sequence — reconnect requests messages after the last confirmed sequence.
+    parameters:
+      - in: path
+        name: conversationId
+        required: true
+        schema: { type: string }
+      - $ref: '../openapi.yaml#/components/parameters/Cursor'
+      - $ref: '../openapi.yaml#/components/parameters/Limit'
+    responses:
+      '200':
+        description: Paginated message history
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items: { $ref: '../openapi.yaml#/components/schemas/Message' }
+                meta: { $ref: '../openapi.yaml#/components/schemas/PaginatedMeta' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+  post:
+    operationId: sendMessage
+    summary: Send message.
+    tags: [conversations]
+    description: Server assigns durable id + channel sequence; client reconciles against its optimistic clientId.
+    parameters:
+      - in: path
+        name: conversationId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/SendMessageInput' }
+    responses:
+      '201':
+        description: Message accepted
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { $ref: '../openapi.yaml#/components/schemas/Message' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+
+read:
+  post:
+    operationId: markConversationRead
+    summary: Mark conversation read.
+    tags: [conversations]
+    parameters:
+      - in: path
+        name: conversationId
+        required: true
+        schema: { type: string }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/MarkReadInput' }
+    responses:
+      '200':
+        description: Read cursor advanced
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
+
+block:
+  post:
+    operationId: blockConversation
+    summary: Block conversation.
+    tags: [conversations]
+    description: Prevents new messages and invitations immediately; existing history follows documented retention policy.
+    parameters:
+      - in: path
+        name: conversationId
+        required: true
+        schema: { type: string }
+    responses:
+      '200':
+        description: Blocked
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: {}
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthorized' }
