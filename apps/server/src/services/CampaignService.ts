@@ -33,6 +33,20 @@ function toFull(c: any) {
 
 const includeMedia = { portraitMedia: true, introVideoMedia: true }
 
+/** Internal URL slug from a display name. Not a user-facing field. */
+function slugifyHandle(name: string): string {
+  let slug = name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+  if (slug.length < 3) slug = `user-${slug}`.replace(/-+$/g, '').slice(0, 40)
+  if (slug.length < 3) slug = 'user'
+  return slug
+}
+
 export class CampaignService {
   async list(opts: { cursor?: string; limit?: number; q?: string; status?: string; partyId?: string }) {
     const limit = normalizeLimit(opts.limit)
@@ -71,12 +85,32 @@ export class CampaignService {
     return toFull(campaign)
   }
 
-  async create(ownerId: string, input: { handle: string; publicName: string; location?: string }) {
-    const campaign = await db.campaign.create({
-      data: { ownerId, handle: input.handle, publicName: input.publicName, location: input.location },
-      include: includeMedia,
-    })
-    return toFull(campaign)
+  async create(ownerId: string, input: { publicName: string; handle?: string; location?: string }) {
+    const base = (input.handle?.trim() || slugifyHandle(input.publicName)).slice(0, 40)
+    for (let n = 0; n < 100; n++) {
+      const handle = n === 0 ? base : `${base.slice(0, 36)}-${n + 1}`
+      try {
+        const campaign = await db.campaign.create({
+          data: {
+            ownerId,
+            handle,
+            publicName: input.publicName,
+            location: input.location,
+          },
+          include: includeMedia,
+        })
+        return toFull(campaign)
+      } catch (err: any) {
+        if (err?.code !== 'P2002') throw err
+        const target = err.meta?.target
+        const fields = Array.isArray(target) ? target : typeof target === 'string' ? [target] : []
+        if (fields.includes('ownerId')) {
+          throw { statusCode: 409, message: 'You already have a campaign', code: 'CONFLICT' }
+        }
+        // Handle collision — try next suffix. Vanity/custom URLs are settings later.
+      }
+    }
+    throw { statusCode: 409, message: 'Could not allocate a unique campaign URL', code: 'CONFLICT' }
   }
 
   async update(

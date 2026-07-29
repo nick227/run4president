@@ -1277,6 +1277,31 @@ paths:
                     $ref: '#/components/schemas/Poll'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /polls/{pollId}/unpublish:
+    post:
+      operationId: unpublishPoll
+      summary: Return a published poll to draft.
+      description: Allowed only before the poll has completed responses; its River card is tombstoned in the same event stream.
+      tags:
+        - polls
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Poll returned to draft
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Poll'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /polls/{pollId}/close:
     post:
       operationId: closePoll
@@ -1301,6 +1326,37 @@ paths:
                     $ref: '#/components/schemas/Poll'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /polls/{pollId}/vote:
+    post:
+      operationId: voteInlinePoll
+      summary: Cast one inline River vote.
+      description: Atomically creates the caller's response and answer, completes it, and requests an aggregate refresh of the existing River card.
+      tags:
+        - polls
+      parameters:
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InlinePollVoteInput'
+      responses:
+        '200':
+          description: Vote recorded, with the latest aggregate
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InlinePollVoteResult'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /polls/{pollId}/results:
     get:
       operationId: getPollResults
@@ -3589,18 +3645,19 @@ components:
     CreateCampaignInput:
       type: object
       required:
-        - handle
         - publicName
+      description: |
+        publicName is the voter-facing name. handle is optional and usually omitted — the server derives a unique URL-safe handle from the name. Custom vanity URLs are a later settings concern, not onboarding.
       properties:
+        publicName:
+          type: string
+          minLength: 1
+          maxLength: 100
         handle:
           type: string
           minLength: 3
           maxLength: 40
           pattern: ^[a-z0-9-]+$
-        publicName:
-          type: string
-          minLength: 1
-          maxLength: 100
         location:
           type: string
           maxLength: 120
@@ -4190,6 +4247,7 @@ components:
         - visibility
         - identityDisclosure
         - status
+        - moderationState
         - version
       properties:
         id:
@@ -4268,6 +4326,12 @@ components:
             - CLOSED
             - ARCHIVED
             - CANCELED
+        moderationState:
+          type: string
+          enum:
+            - CLEAN
+            - UNDER_REVIEW
+            - REMOVED
         version:
           type: integer
         questions:
@@ -4424,6 +4488,45 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PollAnswer'
+    InlinePollVoteInput:
+      type: object
+      required:
+        - requestId
+        - valueJson
+      properties:
+        requestId:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Idempotency key generated once per client vote attempt.
+        valueJson: {}
+    InlinePollVoteResult:
+      type: object
+      required:
+        - response
+        - sampleSize
+        - questions
+        - resultsVisible
+      properties:
+        response:
+          $ref: '#/components/schemas/PollResponse'
+        sampleSize:
+          type: integer
+        resultsVisible:
+          type: boolean
+        questions:
+          type: array
+          items:
+            type: object
+            required:
+              - pollQuestionId
+              - tally
+            properties:
+              pollQuestionId:
+                type: string
+              tally:
+                type: object
+                additionalProperties: true
     PollAnswer:
       type: object
       required:
@@ -5151,6 +5254,12 @@ components:
                   - REMOVED
                   - REPLACEMENT_PENDING
                   - CONFIRMED
+              publicName:
+                type: string
+                nullable: true
+              ownerId:
+                type: string
+                nullable: true
     Conversation:
       type: object
       required:

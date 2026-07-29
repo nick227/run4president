@@ -1,37 +1,27 @@
 import type { FormConfig } from '@/presentation/surfaces/form/form.types'
 import {
-  createCandidateSchema,
-  type CreateCandidateInput,
+  launchCampaignFormSchema,
+  type LaunchCampaignFormInput,
 } from '@/domain/entities/candidate/candidate.schema'
 
-export function buildCreateCandidateFormConfig(): FormConfig<CreateCandidateInput> {
+export function buildLaunchCampaignFormConfig(): FormConfig<LaunchCampaignFormInput> {
   return {
     mode: 'create',
     title: 'Create campaign',
-    description: 'Choose a unique handle to open headquarters.',
-    submitLabel: 'Continue',
-    schema: createCandidateSchema,
+    description: 'Tell voters who you are. You can refine details anytime from your headquarters.',
+    submitLabel: 'Create campaign',
+    schema: launchCampaignFormSchema,
     sections: [
       {
         id: 'identity',
-        description:
-          'Handle is your unique @address (urls and mentions). Display name is what voters see — leave blank to use your handle.',
         fields: [
           {
-            name: 'handle',
-            label: 'Handle',
+            name: 'publicName',
+            label: 'Your name',
             type: 'text',
             required: true,
-            voice: false,
-            placeholder: 'your-name',
-          },
-          {
-            name: 'publicName',
-            label: 'Display name',
-            type: 'text',
-            required: false,
             voice: true,
-            placeholder: 'Optional — defaults to your handle',
+            placeholder: 'Name voters will see',
           },
           {
             name: 'location',
@@ -39,6 +29,29 @@ export function buildCreateCandidateFormConfig(): FormConfig<CreateCandidateInpu
             type: 'text',
             required: false,
             voice: false,
+          },
+        ],
+      },
+      {
+        id: 'platform',
+        title: 'Platform',
+        fields: [
+          {
+            name: 'slogan',
+            label: 'Slogan',
+            type: 'text',
+            required: false,
+            voice: true,
+            placeholder: 'Optional short tagline',
+          },
+          {
+            name: 'statement',
+            label: 'Statement',
+            type: 'textarea',
+            required: false,
+            voice: true,
+            rows: 5,
+            placeholder: 'Optional platform statement',
           },
         ],
       },

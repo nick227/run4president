@@ -618,6 +618,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/polls/{pollId}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return a published poll to draft.
+         * @description Allowed only before the poll has completed responses; its River card is tombstoned in the same event stream.
+         */
+        post: operations["unpublishPoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/polls/{pollId}/close": {
         parameters: {
             query?: never;
@@ -629,6 +649,26 @@ export interface paths {
         put?: never;
         /** Close poll. */
         post: operations["closePoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/polls/{pollId}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cast one inline River vote.
+         * @description Atomically creates the caller's response and answer, completes it, and requests an aggregate refresh of the existing River card.
+         */
+        post: operations["voteInlinePoll"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1716,9 +1756,10 @@ export interface components {
             currentPartyId?: string | null;
             portraitMediaUrl?: string | null;
         };
+        /** @description publicName is the voter-facing name. handle is optional and usually omitted — the server derives a unique URL-safe handle from the name. Custom vanity URLs are a later settings concern, not onboarding. */
         CreateCampaignInput: {
-            handle: string;
             publicName: string;
+            handle?: string;
             location?: string;
         };
         /** @description version must match the current Campaign.version (optimistic concurrency). */
@@ -1943,6 +1984,8 @@ export interface components {
             methodologyVersion?: string;
             /** @enum {string} */
             status: "DRAFT" | "SCHEDULED" | "ACTIVE" | "CLOSED" | "ARCHIVED" | "CANCELED";
+            /** @enum {string} */
+            moderationState: "CLEAN" | "UNDER_REVIEW" | "REMOVED";
             version: number;
             questions?: components["schemas"]["PollQuestion"][];
         };
@@ -2008,6 +2051,22 @@ export interface components {
             /** Format: date-time */
             completedAt?: string | null;
             answers?: components["schemas"]["PollAnswer"][];
+        };
+        InlinePollVoteInput: {
+            /** @description Idempotency key generated once per client vote attempt. */
+            requestId: string;
+            valueJson: unknown;
+        };
+        InlinePollVoteResult: {
+            response: components["schemas"]["PollResponse"];
+            sampleSize: number;
+            resultsVisible: boolean;
+            questions: {
+                pollQuestionId: string;
+                tally: {
+                    [key: string]: unknown;
+                };
+            }[];
         };
         PollAnswer: {
             id: string;
@@ -2282,6 +2341,8 @@ export interface components {
                 campaignId?: string;
                 /** @enum {string} */
                 status?: "INVITED" | "ACCEPTED" | "DECLINED" | "WITHDRAWN" | "REMOVED" | "REPLACEMENT_PENDING" | "CONFIRMED";
+                publicName?: string | null;
+                ownerId?: string | null;
             }[];
         };
         Conversation: {
@@ -3670,6 +3731,31 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    unpublishPoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Poll returned to draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Poll"];
+                    };
+                };
+            };
+            409: components["responses"]["Conflict"];
+        };
+    };
     closePoll: {
         parameters: {
             query?: never;
@@ -3693,6 +3779,35 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    voteInlinePoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InlinePollVoteInput"];
+            };
+        };
+        responses: {
+            /** @description Vote recorded, with the latest aggregate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["InlinePollVoteResult"];
+                    };
+                };
+            };
+            409: components["responses"]["Conflict"];
         };
     };
     getPollResults: {

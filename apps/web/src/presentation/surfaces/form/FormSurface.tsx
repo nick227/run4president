@@ -18,6 +18,7 @@ export function FormSurface<T extends FieldValues>({
       <Form<T>
         id={formId}
         hideSubmit={hideSubmit}
+        beforeSubmit={footer}
         sections={config.sections}
         schema={config.schema}
         onSubmit={onSubmit}
@@ -25,8 +26,6 @@ export function FormSurface<T extends FieldValues>({
         defaultValues={config.defaultValues}
         isLoading={isLoading}
       />
-
-      {footer}
     </div>
   )
 }

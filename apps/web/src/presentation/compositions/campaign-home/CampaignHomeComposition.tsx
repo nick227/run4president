@@ -1,203 +1,130 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FlowSurface } from '@/presentation/surfaces/flow/FlowSurface'
+import { useQueryClient } from '@tanstack/react-query'
 import { FormSurface } from '@/presentation/surfaces/form/FormSurface'
-import { buildLaunchFlowConfig } from '@/presentation/entity-configs/candidate/candidate.flow'
-import { buildCreateCandidateFormConfig } from '@/presentation/entity-configs/candidate/candidate.form'
-import {
-  useCreateCandidateCommand,
-  useLaunchCandidateCommand,
-  useUpdateCandidateCommand,
-} from '@/application/commands/candidate.commands'
+import { buildLaunchCampaignFormConfig } from '@/presentation/entity-configs/candidate/candidate.form'
 import { useCurrentUserQuery } from '@/application/queries/auth.queries'
 import { useCandidateQuery } from '@/application/queries/candidate.queries'
-import {
-  publicNameFromHandle,
-  type CreateCandidateInput,
-} from '@/domain/entities/candidate/candidate.schema'
-import { Input } from '@/presentation/ui/forms/Input'
-import { Textarea } from '@/presentation/ui/forms/Textarea'
+import type { LaunchCampaignFormInput } from '@/domain/entities/candidate/candidate.schema'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { PoliticalDirectionStep } from '@/presentation/capabilities/political-direction-step/PoliticalDirectionStep'
+import { ApiError, getApiClient, throwApiError } from '@project/sdk'
 import { toast } from 'sonner'
-import { ApiError } from '@project/sdk'
-
-const IDENTITY_FORM_ID = 'campaign-identity'
 
 export function CampaignHomeComposition() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const me = useCurrentUserQuery()
   const campaignId = me.data?.data?.campaignId ?? null
   const existing = useCandidateQuery(campaignId ?? '')
-  const createCampaign = useCreateCandidateCommand()
 
-  const [stepId, setStepId] = useState('identity')
-  const [createdId, setCreatedId] = useState<string | null>(campaignId)
-  const [draftVersion, setDraftVersion] = useState<number | null>(null)
-  const [slogan, setSlogan] = useState('')
-  const [statement, setStatement] = useState('')
-  const [statementPersisted, setStatementPersisted] = useState(false)
-  const [directionReady, setDirectionReady] = useState(false)
   const [hydrated, setHydrated] = useState(false)
-  const [isSavingStatement, setIsSavingStatement] = useState(false)
+  const [defaults, setDefaults] = useState<Partial<LaunchCampaignFormInput>>({})
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const onDirectionReady = useCallback((ready: boolean) => setDirectionReady(ready), [])
-
-  const activeId = createdId ?? campaignId ?? ''
-  const updateCampaign = useUpdateCandidateCommand(activeId)
-  const launchCampaign = useLaunchCandidateCommand(activeId)
-  const version = draftVersion ?? existing.data?.data?.version ?? 1
-  const needsIdentityForm = !activeId
+  const draftId = campaignId ?? existing.data?.data?.id ?? null
+  const draftVersion = existing.data?.data?.version ?? 1
 
   useEffect(() => {
     if (hydrated || !existing.data?.data) return
     const data = existing.data.data
-    setCreatedId(data.id)
-    setDraftVersion(data.version)
-    setSlogan(data.slogan ?? '')
-    setStatement(data.statement ?? '')
-    setStatementPersisted(Boolean(data.statement?.trim()))
+    setDefaults({
+      publicName: data.publicName,
+      location: data.location ?? undefined,
+      slogan: data.slogan ?? undefined,
+      statement: data.statement ?? undefined,
+    })
     setHydrated(true)
-    if (data.status === 'DRAFT' && data.statement?.trim()) setStepId('direction')
-    else if (data.id) setStepId('statement')
   }, [existing.data?.data, hydrated])
 
-  const createConfig = buildCreateCandidateFormConfig()
-  const statementReady = statementPersisted || statement.trim().length > 0
+  const config = {
+    ...buildLaunchCampaignFormConfig(),
+    submitLabel: draftId ? 'Launch campaign' : 'Create campaign',
+    defaultValues: defaults,
+  }
 
-  async function persistStatement(): Promise<boolean> {
-    if (!activeId || !statement.trim()) return false
-    setIsSavingStatement(true)
+  async function onSubmit(data: LaunchCampaignFormInput) {
+    setIsSubmitting(true)
+    const client = getApiClient()
     try {
-      const updated = await updateCampaign.mutateAsync({
-        slogan: slogan || undefined,
-        statement,
-        version,
-      })
-      if (updated.data?.version != null) setDraftVersion(updated.data.version)
-      setStatementPersisted(true)
-      return true
+      let id = draftId
+      let version = draftVersion
+
+      if (!id) {
+        const { data: created, error, response } = await client.POST('/campaigns', {
+          body: {
+            publicName: data.publicName,
+            ...(data.location ? { location: data.location } : {}),
+          },
+        })
+        if (error) throwApiError(response.status, error)
+        id = created?.data?.id ?? null
+        version = created?.data?.version ?? 1
+        if (!id) throw new Error('Campaign create returned no id')
+        await queryClient.invalidateQueries({ queryKey: ['me'] })
+      }
+
+      const { data: updated, error: updateError, response: updateRes } = await client.PATCH(
+        '/campaigns/{campaignId}',
+        {
+          params: { path: { campaignId: id } },
+          body: {
+            version,
+            publicName: data.publicName,
+            location: data.location || undefined,
+            slogan: data.slogan || undefined,
+            statement: data.statement || undefined,
+          },
+        },
+      )
+      if (updateError) throwApiError(updateRes.status, updateError)
+      version = updated?.data?.version ?? version + 1
+
+      const { error: launchError, response: launchRes } = await client.POST(
+        '/campaigns/{campaignId}/launch',
+        { params: { path: { campaignId: id } } },
+      )
+      if (launchError) throwApiError(launchRes.status, launchError)
+
+      await queryClient.invalidateQueries({ queryKey: ['me'] })
+      await queryClient.invalidateQueries({ queryKey: ['campaign', id] })
+      toast.success('Campaign launched')
+      navigate(`/campaigns/${id}`)
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not save statement')
-      return false
+      toast.error(err instanceof ApiError ? err.message : 'Could not create campaign')
     } finally {
-      setIsSavingStatement(false)
+      setIsSubmitting(false)
     }
   }
 
-  const flowConfig = buildLaunchFlowConfig({
-    // Identity Continue is always available — form validation gates create; draft advances.
-    identityReady: true,
-    statementReady,
-    directionReady,
-    identityStep: needsIdentityForm ? (
-      <FormSurface<CreateCandidateInput>
-        config={{ ...createConfig, title: undefined }}
-        formId={IDENTITY_FORM_ID}
-        hideSubmit
-        isLoading={createCampaign.isPending}
-        onSubmit={async (data) => {
-          try {
-            const publicName =
-              data.publicName?.trim() || publicNameFromHandle(data.handle)
-            const result = await createCampaign.mutateAsync({
-              handle: data.handle,
-              publicName,
-              ...(data.location ? { location: data.location } : {}),
-            })
-            const id = result.data?.id
-            if (id) {
-              setCreatedId(id)
-              setDraftVersion(result.data?.version ?? 1)
-              setStepId('statement')
-            }
-          } catch (err) {
-            toast.error(err instanceof ApiError ? err.message : 'Could not create campaign')
-          }
-        }}
-      />
-    ) : (
-      <p className="text-sm text-muted-foreground">
-        Campaign draft ready
-        {existing.data?.data ? ` (@${existing.data.data.handle})` : ''}.
-      </p>
-    ),
-    statementStep: (
-      <div className="space-y-3">
-        <Input
-          placeholder="Slogan"
-          value={slogan}
-          onChange={(e) => {
-            setSlogan(e.target.value)
-            setStatementPersisted(false)
-          }}
-          voice
-        />
-        <Textarea
-          placeholder="Platform statement"
-          value={statement}
-          onChange={(e) => {
-            setStatement(e.target.value)
-            setStatementPersisted(false)
-          }}
-          rows={5}
-          voice
-        />
-        {statementPersisted ? (
-          <p className="text-xs text-muted-foreground">Statement saved. Continue when ready.</p>
-        ) : (
-          <p className="text-xs text-muted-foreground">Continue will save your statement.</p>
-        )}
-      </div>
-    ),
-    directionStep: <PoliticalDirectionStep onReadyChange={onDirectionReady} />,
-    captureStep: (
-      <div className="space-y-3 rounded-lg border p-4">
-        <p className="text-sm text-muted-foreground">
-          Record a short intro video for your profile (optional for now — you can add it later from Profile).
-        </p>
-        <ActionLink to="/compose?mode=video&to=profile" variant="outline" className="primary-action">
-          Record intro video
-        </ActionLink>
-      </div>
-    ),
-  })
-
-  const steps = flowConfig.steps
-  const currentIndex = steps.findIndex((s) => s.id === stepId)
+  // Wait for draft hydration so the name field is editable with real values.
+  if (campaignId && !hydrated && existing.isLoading) {
+    return <p className="text-sm text-muted-foreground">Loading your draft…</p>
+  }
 
   return (
-    <FlowSurface
-      config={flowConfig}
-      currentStepId={stepId}
-      continueFormId={stepId === 'identity' && needsIdentityForm ? IDENTITY_FORM_ID : undefined}
-      isSubmitting={
-        launchCampaign.isPending || isSavingStatement || createCampaign.isPending
+    <FormSurface<LaunchCampaignFormInput>
+      key={draftId ?? 'new'}
+      config={config}
+      isLoading={isSubmitting}
+      onSubmit={onSubmit}
+      footer={
+        <div className="space-y-8 pt-2">
+          <section className="space-y-3">
+            <h2 className="text-sm font-medium">Political direction</h2>
+            <PoliticalDirectionStep />
+          </section>
+          <section className="space-y-3 rounded-lg border p-4">
+            <h2 className="text-sm font-medium">Intro video</h2>
+            <p className="text-sm text-muted-foreground">
+              Optional — you can record a short intro later from your profile.
+            </p>
+            <ActionLink to="/compose?mode=video&to=profile" variant="outline" className="primary-action">
+              Record intro video
+            </ActionLink>
+          </section>
+        </div>
       }
-      onBack={() => {
-        if (currentIndex > 0) setStepId(steps[currentIndex - 1]!.id)
-      }}
-      onContinue={async () => {
-        if (stepId === 'statement') {
-          const ok = statementPersisted || (await persistStatement())
-          if (!ok) return
-        }
-        if (currentIndex < steps.length - 1) setStepId(steps[currentIndex + 1]!.id)
-      }}
-      onComplete={async () => {
-        if (!activeId) return
-        if (!statementPersisted) {
-          const ok = await persistStatement()
-          if (!ok) return
-        }
-        try {
-          await launchCampaign.mutateAsync()
-          toast.success('Campaign launched')
-          navigate(`/campaigns/${activeId}`)
-        } catch (err) {
-          toast.error(err instanceof ApiError ? err.message : 'Launch failed')
-        }
-      }}
     />
   )
 }

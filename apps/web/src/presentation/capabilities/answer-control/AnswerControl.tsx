@@ -9,6 +9,7 @@ type AnswerControlProps = {
   options?: Array<{ value: string; label: string }>
   onSubmit: (valueJson: unknown) => Promise<void>
   isSubmitting?: boolean
+  submitLabel?: string
 }
 
 export function AnswerControl({
@@ -17,6 +18,7 @@ export function AnswerControl({
   options,
   onSubmit,
   isSubmitting,
+  submitLabel = 'Save answer',
 }: AnswerControlProps) {
   const [text, setText] = useState('')
   const [choice, setChoice] = useState<string | null>(null)
@@ -118,13 +120,14 @@ export function AnswerControl({
       )}
 
       <Button
+        type="button"
         size="lg"
         className="primary-action"
         loading={isSubmitting}
         disabled={!canSubmit}
         onClick={handleSubmit}
       >
-        Save answer
+        {submitLabel}
       </Button>
     </div>
   )

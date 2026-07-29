@@ -17,7 +17,7 @@ import { Button } from '@/presentation/ui/forms/Button'
 import { Skeleton } from '@/presentation/ui/feedback/Skeleton'
 
 type Props = {
-  onReadyChange: (ready: boolean) => void
+  onReadyChange?: (ready: boolean) => void
 }
 
 /** Onboarding answers for the platform political-direction poll (PUBLIC on HQ). */
@@ -51,7 +51,7 @@ export function PoliticalDirectionStep({ onReadyChange }: Props) {
     (pollQuery.isSuccess && !poll)
 
   useEffect(() => {
-    onReadyChange(ready || allAnswered)
+    onReadyChange?.(ready || allAnswered)
   }, [ready, allAnswered, onReadyChange])
 
   useEffect(() => {

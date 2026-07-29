@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import {
   useForm,
   type DefaultValues,
@@ -38,6 +39,8 @@ interface FormProps<T extends FieldValues> {
   id?: string
   /** Hide the built-in submit button — used when a Flow owns the primary action. */
   hideSubmit?: boolean
+  /** Rendered inside the form, above the submit button. */
+  beforeSubmit?: ReactNode
   defaultValues?: DefaultValues<T>
   isLoading?: boolean
   className?: string
@@ -51,6 +54,7 @@ export function Form<T extends FieldValues>({
   submitLabel = 'Submit',
   id,
   hideSubmit = false,
+  beforeSubmit,
   defaultValues,
   isLoading = false,
   className,
@@ -145,6 +149,8 @@ export function Form<T extends FieldValues>({
           })}
         </div>
       ))}
+
+      {beforeSubmit}
 
       {hideSubmit ? null : (
         <Button type="submit" size="lg" loading={isSubmitting || isLoading} className="primary-action">

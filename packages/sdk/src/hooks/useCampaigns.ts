@@ -64,7 +64,7 @@ export function useCampaignPollResponses(campaignId: string) {
 export function useCreateCampaign() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (body: { handle: string; publicName: string; location?: string }) => {
+    mutationFn: async (body: { publicName: string; handle?: string; location?: string }) => {
       const { data, error, response } = await getApiClient().POST('/campaigns', { body })
       if (error) throwApiError(response.status, error)
       return data!
