@@ -8,14 +8,9 @@ import addFormats from 'ajv-formats'
 import { resolve } from 'path'
 import { db } from '@project/db'
 import * as handlers from '../../handlers'
+import { seedTestUsers, testAdminUserId, testOtherUserId, testUserId } from './fixtures'
 
-// Three seeded users available in every test — use testOtherUserId for
-// cross-user permission tests (e.g. "user A cannot delete user B's post"),
-// testAdminUserId for adminAuth-gated operations (moderation, question
-// editorial actions).
-export const testUserId      = '00000000-0000-0000-0000-000000000001'
-export const testOtherUserId = '00000000-0000-0000-0000-000000000002'
-export const testAdminUserId = '00000000-0000-0000-0000-000000000003'
+export { testAdminUserId, testOtherUserId, testUserId, seedTestUsers }
 
 const specPath = resolve(__dirname, '../../../../../packages/api-spec/openapi.yaml')
 
@@ -27,20 +22,6 @@ async function getSpec() {
 
 const ajv = new Ajv({ allErrors: true, strict: false })
 addFormats(ajv)
-
-// Seeds minimal user rows before each test — setup.ts truncates them in
-// afterEach, this re-creates them for the next test. There is no separate
-// Profile model in this schema; identity fields live directly on User.
-async function seedTestUsers() {
-  await db.user.createMany({
-    data: [
-      { id: testUserId,      email: 'alice@test.local', passwordHash: 'x' },
-      { id: testOtherUserId, email: 'bob@test.local',   passwordHash: 'x' },
-      { id: testAdminUserId, email: 'admin@test.local',  passwordHash: 'x', role: 'ADMIN' },
-    ],
-    skipDuplicates: true,
-  })
-}
 
 export function buildTestApp() {
   // logger: true (not the default false) — a service throwing inside a
@@ -56,6 +37,20 @@ export function buildTestApp() {
   beforeAll(async () => {
     await app.register(cookie, {
       secret: process.env.COOKIE_SECRET ?? 'test-cookie-secret-at-least-32-characters',
+    })
+
+    // Mirrors apps/server/src/plugins/security.ts's softAuth: security:[]
+    // routes never get a securityHandler invoked by glue, so without this,
+    // request.user would be undefined there even for an authenticated
+    // caller. Same test-only "Bearer <userId>" convention as bearerAuth
+    // below, just best-effort instead of required.
+    app.addHook('onRequest', async (request: any) => {
+      const id = request.headers.authorization?.replace('Bearer ', '')
+      if (!id) return
+      request.user = await db.user.findUnique({
+        where: { id },
+        include: { campaign: { select: { id: true, handle: true } } },
+      }) ?? undefined
     })
 
     // Mirrors apps/server/src/index.ts's error handler exactly — tests must
@@ -112,8 +107,8 @@ export function buildTestApp() {
     await app.ready()
   })
 
-  // Seed test users before every test so asAuth()/asAdmin() work without
-  // per-test setup. Domain data (posts, follows, etc.) is still seeded per-test.
+  // Seed is primarily registered in setup.ts (setupFiles). Keep a local
+  // beforeEach too so suites that somehow bypass setupFiles still auth.
   beforeEach(async () => {
     await seedTestUsers()
   })

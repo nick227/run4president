@@ -76,7 +76,14 @@ export class CampaignService {
       where: {
         ...(opts.status ? { status: opts.status as any } : {}),
         ...(opts.partyId ? { currentPartyId: opts.partyId } : {}),
-        ...(opts.q ? { publicName: { contains: opts.q, mode: 'insensitive' } } : {}),
+        ...(opts.q
+          ? {
+              OR: [
+                { publicName: { contains: opts.q, mode: 'insensitive' as const } },
+                { handle: { contains: opts.q, mode: 'insensitive' as const } },
+              ],
+            }
+          : {}),
         ...(cursor
           ? {
               OR: [

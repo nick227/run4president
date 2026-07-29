@@ -1,6 +1,7 @@
 import type { RecordConfig } from '@/presentation/surfaces/record/record.types'
 import type { Debate } from '@/domain/entities/debate/debate.model'
 import { Link } from 'react-router-dom'
+import { resolveMediaUrl } from '@/infrastructure/media/urls'
 
 export function buildDebateRecordConfig(debate: Debate): RecordConfig {
   const isLive = debate.status === 'LIVE' || debate.status === 'INTERRUPTED'
@@ -9,6 +10,21 @@ export function buildDebateRecordConfig(debate: Debate): RecordConfig {
     title: debate.title || `${debate.format.replaceAll('_', ' ')} debate`,
     subtitle: `${debate.status}${debate.durationMinutes ? ` · ${debate.durationMinutes} min` : ''}`,
     sections: [
+      ...(debate.thumbnailMediaUrl
+        ? [
+            {
+              id: 'thumbnail',
+              title: 'Cover',
+              content: (
+                <img
+                  src={resolveMediaUrl(debate.thumbnailMediaUrl)}
+                  alt=""
+                  className="max-h-64 w-full rounded-md object-cover"
+                />
+              ),
+            },
+          ]
+        : []),
       ...(debate.description
         ? [
             {

@@ -90,6 +90,7 @@ model Debate {
   channelId       String?         @unique
   title           String
   description     String?
+  thumbnailMediaId String?
   // Planned length in minutes — set at create; lockAt is derived as startAt + duration.
   durationMinutes Int             @default(60)
   format          DebateFormat    @default(ONE_ON_ONE)
@@ -112,10 +113,11 @@ model Debate {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  challenge     DebateChallenge?     @relation(fields: [challengeId], references: [id], onDelete: SetNull)
-  topic         Topic?               @relation(fields: [topicId], references: [id], onDelete: SetNull)
-  channel       MessageChannel?      @relation(fields: [channelId], references: [id], onDelete: SetNull)
-  participants  DebateParticipant[]
+  challenge      DebateChallenge?     @relation(fields: [challengeId], references: [id], onDelete: SetNull)
+  topic          Topic?               @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  channel        MessageChannel?      @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  thumbnailMedia Media?               @relation("DebateThumbnailMedia", fields: [thumbnailMediaId], references: [id], onDelete: SetNull)
+  participants   DebateParticipant[]
   // Audience-vote polls associated with this debate — not CandidateVotes,
   // per 06 doc "Debate audience voting".
   audiencePolls Poll[]

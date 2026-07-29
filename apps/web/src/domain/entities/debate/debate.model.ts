@@ -4,6 +4,8 @@ export type Debate = {
   initiatorCampaignId?: string | null
   title: string
   description?: string | null
+  thumbnailMediaId?: string | null
+  thumbnailMediaUrl?: string | null
   durationMinutes: number
   format: string
   status: string

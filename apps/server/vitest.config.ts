@@ -25,6 +25,10 @@ export default defineConfig({
     // suite speed for correctness against a single shared database; the
     // real fix — per-worker test databases — is future work, not this fix.
     fileParallelism: false,
+    // Cap workers at 1 as well — fileParallelism:false alone has still
+    // allowed overlapping file setup in some vitest 2.x runs, and two
+    // suites sharing schema=test then race on seedTestUsers/TRUNCATE.
+    maxWorkers: 1,
     // fileParallelism alone wasn't sufficient: vitest's default 'threads'
     // pool runs each file in a Node worker_thread, and worker_threads each
     // have their own `global` — so packages/db/src/client.ts's

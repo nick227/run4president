@@ -5747,6 +5747,7 @@ components:
         - inviteeCampaignIds
         - title
         - durationMinutes
+        - thumbnailMediaId
       properties:
         requestId:
           type: string
@@ -5758,6 +5759,9 @@ components:
         description:
           type: string
           maxLength: 2000
+        thumbnailMediaId:
+          type: string
+          description: Required IMAGE media id for the debate card/thumbnail.
         durationMinutes:
           type: integer
           minimum: 5
@@ -5828,6 +5832,12 @@ components:
         title:
           type: string
         description:
+          type: string
+          nullable: true
+        thumbnailMediaId:
+          type: string
+          nullable: true
+        thumbnailMediaUrl:
           type: string
           nullable: true
         durationMinutes:

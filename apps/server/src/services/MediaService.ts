@@ -246,6 +246,14 @@ export class MediaService {
         where: { thumbnailMediaId: mediaId },
         data: { thumbnailMediaId: null },
       })
+      await tx.poll.updateMany({
+        where: { thumbnailMediaId: mediaId },
+        data: { thumbnailMediaId: null },
+      })
+      await tx.debate.updateMany({
+        where: { thumbnailMediaId: mediaId },
+        data: { thumbnailMediaId: null },
+      })
       await tx.postMedia.deleteMany({ where: { mediaId } })
       await storage.remove(tx, mediaId)
       const removed = await tx.media.update({

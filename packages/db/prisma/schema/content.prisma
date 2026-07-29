@@ -96,6 +96,7 @@ model Media {
   portraitForCampaigns   Campaign[]   @relation("CampaignPortraitMedia")
   introVideoForCampaigns Campaign[]   @relation("CampaignIntroVideoMedia")
   thumbnailForPolls      Poll[]       @relation("PollThumbnailMedia")
+  thumbnailForDebates    Debate[]     @relation("DebateThumbnailMedia")
 
   @@index([ownerId])
   @@index([status])

@@ -1,8 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useCampaigns, useCreateDebateChallenge } from '@project/sdk'
+import { useCreateDebateChallenge } from '@project/sdk'
 import { useCurrentUserQuery } from '@/application/queries/auth.queries'
+import { useUploadMediaCommand } from '@/application/commands/media.commands'
+import { imageDimensions } from '@/presentation/capabilities/portrait-upload/PortraitUploadField'
+import {
+  OpponentPicker,
+  type OpponentChip,
+} from '@/presentation/capabilities/opponent-picker/OpponentPicker'
 import { Button } from '@/presentation/ui/forms/Button'
+import { ImagePlus, X } from 'lucide-react'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120] as const
 
@@ -10,31 +17,56 @@ export function ChallengeCreateComposition() {
   const navigate = useNavigate()
   const me = useCurrentUserQuery()
   const myCampaignId = me.data?.data?.campaignId
-
-  const campaignsQuery = useCampaigns({ status: 'ACTIVE' })
-  const candidates = (campaignsQuery.data?.pages.flatMap((p) => p.data) ?? []).filter(
-    (c) => c.id !== myCampaignId,
-  )
-
+  const uploadMedia = useUploadMediaCommand()
   const createChallenge = useCreateDebateChallenge()
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  const [opponents, setOpponents] = useState<OpponentChip[]>([])
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [durationMinutes, setDurationMinutes] = useState(30)
   const [mode, setMode] = useState<'instant' | 'scheduled'>('instant')
   const [scheduledAt, setScheduledAt] = useState('')
+  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null)
+  const [thumbnailPreviewUrl, setThumbnailPreviewUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const thumbnailInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    return () => {
+      if (thumbnailPreviewUrl) URL.revokeObjectURL(thumbnailPreviewUrl)
+    }
+  }, [thumbnailPreviewUrl])
+
+  function selectThumbnail(file: File | null) {
+    setThumbnailFile(file)
+    setThumbnailPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return file ? URL.createObjectURL(file) : null
+    })
+    if (!file && thumbnailInputRef.current) thumbnailInputRef.current.value = ''
+  }
 
   async function handleSubmit() {
-    if (!selectedId || !title.trim()) return
+    if (!opponents.length || !title.trim() || !thumbnailFile) return
     setError(null)
     try {
+      const dimensions = await imageDimensions(thumbnailFile)
+      const uploaded = await uploadMedia.mutateAsync({
+        kind: 'IMAGE',
+        filename: thumbnailFile.name,
+        blob: thumbnailFile,
+        ...dimensions,
+      })
+      const thumbnailMediaId = uploaded.data?.id
+      if (!thumbnailMediaId) throw new Error('Thumbnail upload failed')
+
       const result = await createChallenge.mutateAsync({
-        inviteeCampaignIds: [selectedId],
+        inviteeCampaignIds: opponents.map((o) => o.id),
         title: title.trim(),
         description: description.trim() || undefined,
         durationMinutes,
-        format: 'ONE_ON_ONE',
+        thumbnailMediaId,
+        format: opponents.length > 1 ? 'GROUP' : 'ONE_ON_ONE',
         ...(mode === 'scheduled' && scheduledAt
           ? { proposedAt: new Date(scheduledAt).toISOString() }
           : {}),
@@ -47,18 +79,59 @@ export function ChallengeCreateComposition() {
     }
   }
 
-  const canSubmit = Boolean(selectedId && title.trim() && (mode === 'instant' || scheduledAt))
+  const busy = createChallenge.isPending || uploadMedia.isPending
+  const canSubmit = Boolean(
+    opponents.length
+    && title.trim()
+    && thumbnailFile
+    && (mode === 'instant' || scheduledAt),
+  )
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="h1">Start a Debate</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Create an instant or scheduled debate and invite an opponent. Sending invites them and opens the debate page.
+          Add a thumbnail, invite opponents by name, then start now or schedule.
         </p>
       </div>
 
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
+
+      <section className="space-y-2">
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Thumbnail</span>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => thumbnailInputRef.current?.click()}
+            className="flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-transparent hover:bg-accent disabled:opacity-50"
+            aria-label={thumbnailPreviewUrl ? 'Change debate thumbnail' : 'Add debate thumbnail'}
+          >
+            {thumbnailPreviewUrl ? (
+              <img src={thumbnailPreviewUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <ImagePlus className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+            )}
+          </button>
+          <input
+            ref={thumbnailInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => selectThumbnail(e.target.files?.[0] ?? null)}
+          />
+          {thumbnailPreviewUrl ? (
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => selectThumbnail(null)}>
+              <X className="h-4 w-4" aria-hidden="true" />
+              Remove
+            </Button>
+          ) : (
+            <p className="text-xs text-muted-foreground">Required — shown on debate cards</p>
+          )}
+        </div>
+      </section>
 
       <label className="block space-y-1.5">
         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Title</span>
@@ -135,39 +208,15 @@ export function ChallengeCreateComposition() {
         ) : null}
       </div>
 
-      <div className="space-y-2">
-        <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Opponent</h2>
-        {campaignsQuery.isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading candidates…</p>
-        ) : candidates.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No other active candidates found.</p>
-        ) : (
-          <ul className="space-y-1 max-h-64 overflow-y-auto">
-            {candidates.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(c.id!)}
-                  className={`w-full text-left flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition-colors ${
-                    selectedId === c.id
-                      ? 'bg-primary/10 ring-1 ring-primary text-foreground'
-                      : 'hover:bg-accent/50 text-muted-foreground'
-                  }`}
-                >
-                  <span className="font-medium">{c.publicName ?? c.handle ?? c.id}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <OpponentPicker
+        excludeCampaignId={myCampaignId}
+        selected={opponents}
+        onChange={setOpponents}
+        disabled={busy}
+      />
 
-      <Button
-        onClick={handleSubmit}
-        disabled={!canSubmit || createChallenge.isPending}
-        className="w-full"
-      >
-        {createChallenge.isPending
+      <Button onClick={handleSubmit} disabled={!canSubmit || busy} className="w-full">
+        {busy
           ? 'Creating…'
           : mode === 'instant'
             ? 'Start debate & invite'

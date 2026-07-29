@@ -24,11 +24,12 @@ DebateChallenge:
 
 CreateDebateChallengeInput:
   type: object
-  required: [inviteeCampaignIds, title, durationMinutes]
+  required: [inviteeCampaignIds, title, durationMinutes, thumbnailMediaId]
   properties:
     requestId: { type: string, description: "Idempotency key — a challenge has no natural dedup key, unlike a vote or ballot." }
     title: { type: string, minLength: 1, maxLength: 200 }
     description: { type: string, maxLength: 2000 }
+    thumbnailMediaId: { type: string, description: "Required IMAGE media id for the debate card/thumbnail." }
     durationMinutes: { type: integer, minimum: 5, maximum: 240, description: "Planned debate length in minutes." }
     topicId: { type: string }
     format: { type: string, enum: [ONE_ON_ONE, GROUP], default: ONE_ON_ONE }
@@ -59,6 +60,8 @@ Debate:
     topicId: { type: string, nullable: true }
     title: { type: string }
     description: { type: string, nullable: true }
+    thumbnailMediaId: { type: string, nullable: true }
+    thumbnailMediaUrl: { type: string, nullable: true }
     durationMinutes: { type: integer }
     format: { type: string, enum: [ONE_ON_ONE, GROUP] }
     minParticipants: { type: integer }

@@ -22,6 +22,8 @@ export function mapDebate(data: {
   initiatorCampaignId?: string | null
   title?: string
   description?: string | null
+  thumbnailMediaId?: string | null
+  thumbnailMediaUrl?: string | null
   durationMinutes?: number
   format: string
   status: string
@@ -40,6 +42,8 @@ export function mapDebate(data: {
     initiatorCampaignId: data.initiatorCampaignId,
     title: data.title ?? '',
     description: data.description,
+    thumbnailMediaId: data.thumbnailMediaId,
+    thumbnailMediaUrl: data.thumbnailMediaUrl,
     durationMinutes: data.durationMinutes ?? 60,
     format: data.format,
     status: data.status,

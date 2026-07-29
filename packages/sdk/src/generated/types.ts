@@ -2602,6 +2602,8 @@ export interface components {
             requestId?: string;
             title: string;
             description?: string;
+            /** @description Required IMAGE media id for the debate card/thumbnail. */
+            thumbnailMediaId: string;
             /** @description Planned debate length in minutes. */
             durationMinutes: number;
             topicId?: string;
@@ -2636,6 +2638,8 @@ export interface components {
             topicId?: string | null;
             title: string;
             description?: string | null;
+            thumbnailMediaId?: string | null;
+            thumbnailMediaUrl?: string | null;
             durationMinutes: number;
             /** @enum {string} */
             format: "ONE_ON_ONE" | "GROUP";

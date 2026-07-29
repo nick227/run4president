@@ -11,11 +11,37 @@ import { buildTestApp, asAuth, testUserId, testOtherUserId, testAdminUserId } fr
 
 const app = buildTestApp()
 
+const PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+
 async function withCampaign(userId: string, handle: string) {
   await db.campaign.create({ data: { ownerId: userId, handle, publicName: handle } })
-  // Test harness's bearerAuth includes `campaign: {select: {id}}` on the
-  // user it loads per-request, so nothing else needs to change for
-  // request.user.campaign.id to resolve after this.
+}
+
+async function readyThumbnail(ownerId: string) {
+  const issued = await app.inject({
+    method: 'POST',
+    url: '/media/uploads',
+    headers: asAuth(ownerId),
+    payload: { kind: 'IMAGE', filename: 'debate.png', contentType: 'image/png' },
+  })
+  expect(issued.statusCode, issued.body).toBe(201)
+  const mediaId = issued.json().data.mediaId as string
+  const uploaded = await app.inject({
+    method: 'PUT',
+    url: `/media/${mediaId}/content`,
+    headers: asAuth(ownerId),
+    payload: { contentBase64: PNG_BASE64, contentType: 'image/png' },
+  })
+  expect(uploaded.statusCode, uploaded.body).toBe(200)
+  const completed = await app.inject({
+    method: 'POST',
+    url: `/media/${mediaId}/complete`,
+    headers: asAuth(ownerId),
+    payload: { width: 1, height: 1 },
+  })
+  expect(completed.statusCode, completed.body).toBe(200)
+  return mediaId
 }
 
 describe('debate challenges + session lifecycle (real database)', () => {
@@ -24,6 +50,7 @@ describe('debate challenges + session lifecycle (real database)', () => {
     await withCampaign(testOtherUserId, 'debate-invitee')
 
     const inviteeCampaign = await db.campaign.findFirstOrThrow({ where: { ownerId: testOtherUserId } })
+    const thumb1 = await readyThumbnail(testUserId)
 
     // --- instant send creates LIVE debate + inbox rows for creator and invitee ---
     const declineChallengeRes = await app.inject({
@@ -33,6 +60,7 @@ describe('debate challenges + session lifecycle (real database)', () => {
       payload: {
         title: 'Instant decline test',
         durationMinutes: 30,
+        thumbnailMediaId: thumb1,
         inviteeCampaignIds: [inviteeCampaign.id],
       },
     })
@@ -78,6 +106,7 @@ describe('debate challenges + session lifecycle (real database)', () => {
     // --- scheduled challenge: Debate SCHEDULED immediately; accept confirms invitee ---
     const initiatorCampaign = await db.campaign.findFirstOrThrow({ where: { ownerId: testUserId } })
     const future = new Date(Date.now() + 60 * 60_000).toISOString()
+    const thumb2 = await readyThumbnail(testUserId)
 
     const challengeRes = await app.inject({
       method: 'POST',
@@ -87,6 +116,7 @@ describe('debate challenges + session lifecycle (real database)', () => {
         title: 'Scheduled policy debate',
         description: 'Economy and jobs',
         durationMinutes: 60,
+        thumbnailMediaId: thumb2,
         inviteeCampaignIds: [inviteeCampaign.id],
         proposedAt: future,
       },

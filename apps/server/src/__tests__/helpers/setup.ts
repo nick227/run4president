@@ -1,5 +1,14 @@
 import { db } from '@project/db'
-import { afterEach } from 'vitest'
+import { afterEach, beforeEach } from 'vitest'
+import { seedTestUsers } from './fixtures'
+
+// Seed fixed test users before every test. Lives here (not only inside
+// buildTestApp) so it still runs when a file is filtered with `-t` and
+// sibling tests are skipped — vitest can skip hooks registered only via
+// a suite that never becomes active. setupFiles always register.
+beforeEach(async () => {
+  await seedTestUsers()
+})
 
 // TRUNCATE ... CASCADE rather than an ordered deleteMany list — with ~35
 // models and mostly Restrict-on-delete FKs (schema review round 1, item

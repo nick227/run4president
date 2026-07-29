@@ -8,6 +8,20 @@ import { enqueueDebateRebuildSnapshots } from '../../services/DebateService'
 const app = buildTestApp()
 const worker = new RiverWorker()
 
+async function readyThumb(ownerId: string) {
+  return db.media.create({
+    data: {
+      ownerId,
+      kind: 'IMAGE',
+      status: 'READY',
+      contentType: 'image/png',
+      url: '/media/test-debate-thumb/content',
+      width: 1,
+      height: 1,
+    },
+  })
+}
+
 async function scheduleDebate(
   suffix: string,
   proposedAt = new Date(Date.now() + 60_000),
@@ -22,6 +36,7 @@ async function scheduleDebate(
   const topic = await db.topic.create({
     data: { slug: `river-debate-topic-${suffix}`, name: `Topic ${suffix}` },
   })
+  const thumb = await readyThumb(userIds.initiator)
   const challenge = await app.inject({
     method: 'POST',
     url: '/debate-challenges',
@@ -29,6 +44,7 @@ async function scheduleDebate(
     payload: {
       title: `River debate ${suffix}`,
       durationMinutes: 45,
+      thumbnailMediaId: thumb.id,
       inviteeCampaignIds: [invitee.id],
       topicId: topic.id,
       proposedAt: proposedAt.toISOString(),

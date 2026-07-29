@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { getApiClient } from '../client'
 import { throwApiError } from './apiError'
 
-export function useCampaigns(params?: { q?: string; status?: string }) {
+export function useCampaigns(params?: { q?: string; status?: string; enabled?: boolean }) {
   return useInfiniteQuery({
     queryKey: ['campaigns', 'list', params ?? {}],
     queryFn: async ({ pageParam }) => {
@@ -28,6 +28,7 @@ export function useCampaigns(params?: { q?: string; status?: string }) {
     },
     getNextPageParam: (lastPage) => lastPage.meta.nextCursor ?? undefined,
     initialPageParam: undefined as string | undefined,
+    enabled: params?.enabled ?? true,
   })
 }
 
