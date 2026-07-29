@@ -2602,8 +2602,8 @@ export interface components {
             requestId?: string;
             title: string;
             description?: string;
-            /** @description Required IMAGE media id for the debate card/thumbnail. */
-            thumbnailMediaId: string;
+            /** @description Optional IMAGE media id for the debate card/thumbnail. */
+            thumbnailMediaId?: string;
             /** @description Planned debate length in minutes. */
             durationMinutes: number;
             topicId?: string;

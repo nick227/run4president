@@ -144,7 +144,7 @@ export function useCreateDebateChallenge() {
       title: string
       description?: string
       durationMinutes: number
-      thumbnailMediaId: string
+      thumbnailMediaId?: string
       format?: 'ONE_ON_ONE' | 'GROUP'
       topicId?: string
       proposedAt?: string

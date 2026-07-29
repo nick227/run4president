@@ -282,7 +282,7 @@ export class DebateService {
       requestId?: string
       title: string
       description?: string
-      thumbnailMediaId: string
+      thumbnailMediaId?: string
       durationMinutes: number
       topicId?: string
       format?: 'ONE_ON_ONE' | 'GROUP'
@@ -301,7 +301,6 @@ export class DebateService {
 
     const title = input.title?.trim()
     if (!title) throw { statusCode: 400, message: 'title is required' }
-    if (!input.thumbnailMediaId) throw { statusCode: 400, message: 'thumbnailMediaId is required' }
     const durationMinutes = input.durationMinutes
     if (!Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 240) {
       throw { statusCode: 400, message: 'durationMinutes must be an integer between 5 and 240' }
@@ -320,15 +319,17 @@ export class DebateService {
       throw { statusCode: 400, message: 'One or more invitee campaigns do not exist' }
     }
 
-    const thumbnail = await db.media.findUnique({
-      where: { id: input.thumbnailMediaId },
-      select: { id: true, kind: true, status: true, ownerId: true },
-    })
-    if (!thumbnail || thumbnail.ownerId !== actorUserId) {
-      throw { statusCode: 400, message: 'thumbnailMediaId must be an image you uploaded' }
-    }
-    if (thumbnail.kind !== 'IMAGE' || thumbnail.status !== 'READY') {
-      throw { statusCode: 400, message: 'thumbnailMediaId must be a ready IMAGE' }
+    if (input.thumbnailMediaId) {
+      const thumbnail = await db.media.findUnique({
+        where: { id: input.thumbnailMediaId },
+        select: { id: true, kind: true, status: true, ownerId: true },
+      })
+      if (!thumbnail || thumbnail.ownerId !== actorUserId) {
+        throw { statusCode: 400, message: 'thumbnailMediaId must be an image you uploaded' }
+      }
+      if (thumbnail.kind !== 'IMAGE' || thumbnail.status !== 'READY') {
+        throw { statusCode: 400, message: 'thumbnailMediaId must be a ready IMAGE' }
+      }
     }
 
     const initiator = await db.campaign.findUniqueOrThrow({
@@ -368,7 +369,7 @@ export class DebateService {
           channelId: channel.id,
           title,
           description: input.description?.trim() || null,
-          thumbnailMediaId: input.thumbnailMediaId,
+          thumbnailMediaId: input.thumbnailMediaId ?? null,
           durationMinutes,
           format,
           minParticipants: inviteeIds.length + 1,

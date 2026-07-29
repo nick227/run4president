@@ -47,25 +47,28 @@ export function ChallengeCreateComposition() {
   }
 
   async function handleSubmit() {
-    if (!opponents.length || !title.trim() || !thumbnailFile) return
+    if (!opponents.length || !title.trim()) return
     setError(null)
     try {
-      const dimensions = await imageDimensions(thumbnailFile)
-      const uploaded = await uploadMedia.mutateAsync({
-        kind: 'IMAGE',
-        filename: thumbnailFile.name,
-        blob: thumbnailFile,
-        ...dimensions,
-      })
-      const thumbnailMediaId = uploaded.data?.id
-      if (!thumbnailMediaId) throw new Error('Thumbnail upload failed')
+      let thumbnailMediaId: string | undefined
+      if (thumbnailFile) {
+        const dimensions = await imageDimensions(thumbnailFile)
+        const uploaded = await uploadMedia.mutateAsync({
+          kind: 'IMAGE',
+          filename: thumbnailFile.name,
+          blob: thumbnailFile,
+          ...dimensions,
+        })
+        thumbnailMediaId = uploaded.data?.id
+        if (!thumbnailMediaId) throw new Error('Thumbnail upload failed')
+      }
 
       const result = await createChallenge.mutateAsync({
         inviteeCampaignIds: opponents.map((o) => o.id),
         title: title.trim(),
         description: description.trim() || undefined,
         durationMinutes,
-        thumbnailMediaId,
+        ...(thumbnailMediaId ? { thumbnailMediaId } : {}),
         format: opponents.length > 1 ? 'GROUP' : 'ONE_ON_ONE',
         ...(mode === 'scheduled' && scheduledAt
           ? { proposedAt: new Date(scheduledAt).toISOString() }
@@ -83,7 +86,6 @@ export function ChallengeCreateComposition() {
   const canSubmit = Boolean(
     opponents.length
     && title.trim()
-    && thumbnailFile
     && (mode === 'instant' || scheduledAt),
   )
 
@@ -92,7 +94,7 @@ export function ChallengeCreateComposition() {
       <div>
         <h1 className="h1">Start a Debate</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Add a thumbnail, invite opponents by name, then start now or schedule.
+          Invite opponents by name, then start now or schedule.
         </p>
       </div>
 
@@ -128,7 +130,7 @@ export function ChallengeCreateComposition() {
               Remove
             </Button>
           ) : (
-            <p className="text-xs text-muted-foreground">Required — shown on debate cards</p>
+            <p className="text-xs text-muted-foreground">Optional — shown on debate cards</p>
           )}
         </div>
       </section>

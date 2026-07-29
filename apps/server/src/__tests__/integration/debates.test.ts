@@ -50,9 +50,8 @@ describe('debate challenges + session lifecycle (real database)', () => {
     await withCampaign(testOtherUserId, 'debate-invitee')
 
     const inviteeCampaign = await db.campaign.findFirstOrThrow({ where: { ownerId: testOtherUserId } })
-    const thumb1 = await readyThumbnail(testUserId)
 
-    // --- instant send creates LIVE debate + inbox rows for creator and invitee ---
+    // --- instant send without an optional thumbnail creates LIVE debate + inbox rows ---
     const declineChallengeRes = await app.inject({
       method: 'POST',
       url: '/debate-challenges',
@@ -60,7 +59,6 @@ describe('debate challenges + session lifecycle (real database)', () => {
       payload: {
         title: 'Instant decline test',
         durationMinutes: 30,
-        thumbnailMediaId: thumb1,
         inviteeCampaignIds: [inviteeCampaign.id],
       },
     })
