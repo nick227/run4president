@@ -1,6 +1,9 @@
 {
   "name": "runforpresident",
   "private": true,
+  "engines": {
+    "node": "20.x"
+  },
   "scripts": {
     "dev": "pnpm --parallel --filter './apps/*' dev",
     "build": "pnpm --filter './packages/*' build && pnpm --filter './apps/*' build",
@@ -17,6 +20,8 @@
     "docs:generate": "tsx scripts/generate-docs.ts",
     "pages:generate": "tsx scripts/generate-pages.ts",
     "db:push": "pnpm --filter @project/db db:push",
+    "db:migrate:dev": "pnpm --filter @project/db db:migrate:dev",
+    "db:migrate:deploy": "pnpm --filter @project/db db:migrate:deploy",
     "db:seed": "pnpm --filter @project/db db:seed",
     "db:studio": "pnpm --filter @project/db db:studio",
     "db:validate": "pnpm --filter @project/db exec prisma validate",

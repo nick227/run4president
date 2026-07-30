@@ -21,13 +21,29 @@ export function getPreviewOrigins() {
   return { webOrigin, apiOrigin }
 }
 
+/**
+ * Resolve the built SPA's dist directory (static assets + index.html).
+ * WEB_DIST, if relative, is resolved against this file's own location — not
+ * process.cwd() — because `pnpm --filter server ...` runs with cwd set to
+ * apps/server, not the repo root, which would silently break a relative
+ * WEB_DIST value otherwise. Falls back to the monorepo-default location
+ * (apps/web/dist) when WEB_DIST isn't set at all.
+ */
+export function resolveWebDistDir(): string | null {
+  if (process.env.WEB_DIST) return resolve(__dirname, '../../../..', process.env.WEB_DIST)
+  const dist = resolve(__dirname, '../../../web/dist')
+  return existsSync(dist) ? dist : null
+}
+
 /** Resolve the SPA index.html used as the injection template. */
 export function resolveIndexHtmlPath(): string | null {
   if (process.env.WEB_INDEX) return resolve(process.env.WEB_INDEX)
-  if (process.env.WEB_DIST) return resolve(process.env.WEB_DIST, 'index.html')
-  // Monorepo defaults: prefer built dist, fall back to Vite source index.
-  const dist = resolve(__dirname, '../../../web/dist/index.html')
-  if (existsSync(dist)) return dist
+  const distDir = resolveWebDistDir()
+  if (distDir) {
+    const indexPath = resolve(distDir, 'index.html')
+    if (existsSync(indexPath)) return indexPath
+  }
+  // Fall back to Vite source index (dev, before any build has run).
   const src = resolve(__dirname, '../../../web/index.html')
   if (existsSync(src)) return src
   return null

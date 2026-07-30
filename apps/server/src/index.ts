@@ -22,6 +22,7 @@ import { registerPreviewRoutes, registerSpaStatic } from './preview/registerPrev
 // Base64 expands media payloads by ~33%; 40 MB loosely accommodates the
 // current 25 MB video policy without allowing unbounded JSON bodies.
 const server = Fastify({ logger: true, bodyLimit: 40 * 1024 * 1024 })
+const riverWorker = new RiverWorker()
 
 const specPath = resolve(__dirname, '../../../packages/api-spec/openapi.yaml')
 const spec = load(readFileSync(specPath, 'utf-8')) as object
@@ -37,6 +38,10 @@ async function main() {
 
   // cookies — must register before glue so request.cookies is populated
   await server.register(cookie)
+
+  // Best-effort auth for security:[] routes — see plugins/security.ts
+  // softAuth's own comment for why this can't just be bearerAuth.
+  server.addHook('onRequest', security.softAuth)
 
   // Route-aware Open Graph / Twitter Card injection for SPA document loads
   // and link-preview crawlers. Must register before openapi-glue so the
@@ -76,18 +81,42 @@ async function main() {
     noAdditional: true,
   } as any)
 
-  // health check — not in spec, always public
-  server.get('/health', async () => ({ status: 'ok' }))
+  // health check — not in spec; includes minimal River worker visibility
+  server.get('/health', async () => {
+    const river = await riverWorker.getHealth()
+    return { status: 'ok', river }
+  })
 
   // Same-origin SPA hosting (optional): WEB_DIST=/path/to/apps/web/dist
   await registerSpaStatic(server)
+
+  server.addHook('onClose', async () => {
+    await riverWorker.stop()
+  })
 
   await server.listen({
     port: Number(process.env.PORT ?? 3001),
     host: '0.0.0.0',
   })
 
-  new RiverWorker().startPolling()
+  riverWorker.startPolling()
+
+  // Railway (and most platforms) send SIGTERM before killing the container
+  // on every deploy/restart. Without this, Fastify never runs the onClose
+  // hook above, so in-flight requests and the River worker's poll loop get
+  // cut off hard instead of draining.
+  const shutdown = (signal: string) => {
+    server.log.info(`${signal} received, shutting down`)
+    server.close().then(
+      () => process.exit(0),
+      (err) => {
+        server.log.error(err)
+        process.exit(1)
+      },
+    )
+  }
+  process.on('SIGTERM', () => shutdown('SIGTERM'))
+  process.on('SIGINT', () => shutdown('SIGINT'))
 }
 
 main().catch((err) => {

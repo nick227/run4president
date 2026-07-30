@@ -42,8 +42,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
-        with:
-          version: 9
+        # version omitted deliberately — reads packageManager from package.json,
+        # so CI always uses the exact pnpm version Railway's corepack will use.
 
       - uses: actions/setup-node@v4
         with:
@@ -71,11 +71,33 @@ jobs:
       - name: Create isolated test schema
         run: pnpm --filter db test-schema:create
 
-      - name: Push Prisma schema (into the isolated schema only)
-        run: pnpm db:push
+      - name: Apply Prisma migrations (into the isolated schema only — same path production uses)
+        run: pnpm db:migrate:deploy
 
       - name: Test — unit + contract + integration
         run: pnpm --filter server test:all
+
+      - name: Production build + boot smoke test (matches Railway build/start exactly)
+        # Catches regressions that only show up in the real deploy path — e.g. a
+        # workspace package whose "main" points at raw .ts (only resolvable by
+        # tsx/bundlers, not plain `node`), which typecheck/vitest never exercise
+        # since both run everything through tsx/vite-node. Runs the literal
+        # buildCommand/startCommand from railway.json, then polls /health.
+        run: |
+          pnpm --filter @project/db exec prisma generate
+          VITE_API_URL='' pnpm --filter web build
+          export PORT=3100
+          (pnpm --filter @project/db db:migrate:deploy && pnpm --filter server start) &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3100/health; then
+              echo
+              echo "Production boot smoke test passed"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Server never became healthy within 30s" >&2
+          exit 1
 
       - name: Drop isolated test schema
         if: always()

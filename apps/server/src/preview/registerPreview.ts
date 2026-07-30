@@ -4,6 +4,7 @@ import { isPreviewableSpaPath, resolvePreview } from './resolvePreview'
 import {
   getPreviewOrigins,
   loadIndexHtmlTemplate,
+  resolveWebDistDir,
   shouldServeSpaHtml,
 } from './spaHtml'
 
@@ -64,9 +65,9 @@ export async function registerPreviewRoutes(server: FastifyInstance) {
   })
 }
 
-/** Optional: serve built SPA assets when WEB_DIST is set (same-origin deploy). */
+/** Optional: serve built SPA assets when a dist directory is resolvable (same-origin deploy). */
 export async function registerSpaStatic(server: FastifyInstance) {
-  const dist = process.env.WEB_DIST
+  const dist = resolveWebDistDir()
   if (!dist) return
 
   const fastifyStatic = (await import('@fastify/static')).default

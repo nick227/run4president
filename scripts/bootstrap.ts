@@ -24,7 +24,7 @@ console.log('🚀 Bootstrapping project...\n')
 
 run('pnpm install', 'Install dependencies')
 run('pnpm --filter @project/db exec prisma generate', 'Generate Prisma client')
-run('pnpm db:push', 'Push schema to database')
+run('pnpm db:migrate:deploy', 'Apply Prisma migrations')
 run('pnpm sdk:generate', 'Generate SDK types from OpenAPI spec')
 // pages:generate disabled — six-surface architecture (docs/04_FRONTEND_ARCHITECTURE.md)
 run('pnpm test:generate', 'Generate test stubs from spec')

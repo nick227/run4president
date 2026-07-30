@@ -4,6 +4,8 @@
   "main": "./src/client.ts",
   "scripts": {
     "db:push": "prisma db push",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "test-schema:create": "tsx prisma/testSchema.ts create",
@@ -12,14 +14,14 @@
   },
   "dependencies": {
     "@prisma/client": "^6.7.0",
-    "bcryptjs": "^2.4.3"
+    "bcryptjs": "^2.4.3",
+    "prisma": "^6.7.0"
   },
   "devDependencies": {
     "@faker-js/faker": "^9.0.0",
     "@types/bcryptjs": "^2.4.0",
     "@types/node": "^20.0.0",
     "dotenv": "^17.0.0",
-    "prisma": "^6.7.0",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0"
   }
