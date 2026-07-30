@@ -181,7 +181,8 @@ describe('presidential terms + current president (real database)', () => {
 
     const resultsRes = await app.inject({ method: 'GET', url: `/elections/${currentTerm.id}/results` })
     expect(resultsRes.statusCode, resultsRes.body).toBe(200)
-    const ranked = resultsRes.json().data.candidates
+    const resultsBody = resultsRes.json().data
+    const ranked = resultsBody.candidates
     expect(ranked[0]).toMatchObject({ campaignId: leaderCampaign.id, voteCount: 3, rank: 1 })
     expect(ranked[1]).toMatchObject({ campaignId: lateJoinerCampaign.id, voteCount: 2, rank: 2 })
     expect(ranked[2]).toMatchObject({ campaignId: runnerUpCampaign.id, voteCount: 1, rank: 3 })
@@ -190,6 +191,38 @@ describe('presidential terms + current president (real database)', () => {
     // schema's own comment on this field).
     expect(ranked[1].electionCandidateId).toBe(lateJoinerCampaign.id)
 
+    // 3 + 1 + 2 ACCEPTED votes seeded above (leader / runner-up / late joiner).
+    expect(resultsBody.participation).toEqual({ totalVotes: 6 })
+    // Guest path — softAuth with no cookie → myVotes is null.
+    expect(resultsBody.myVotes).toBeNull()
+
+    const myResultsRes = await app.inject({
+      method: 'GET',
+      url: `/elections/${currentTerm.id}/results`,
+      headers: asAuth(testUserId),
+    })
+    expect(myResultsRes.statusCode, myResultsRes.body).toBe(200)
+    const myVotes = myResultsRes.json().data.myVotes
+    expect(myVotes.voteCount).toBe(3)
+    expect(myVotes.byCampaign).toHaveLength(3)
+    expect(myVotes.byCampaign).toEqual(
+      expect.arrayContaining([
+        { campaignId: leaderCampaign.id, voteCount: 1 },
+        { campaignId: runnerUpCampaign.id, voteCount: 1 },
+        { campaignId: lateJoinerCampaign.id, voteCount: 1 },
+      ]),
+    )
+
+    const listRes = await app.inject({
+      method: 'GET',
+      url: `/elections?kind=PRESIDENTIAL_RANKING&status=OPEN`,
+      headers: asAuth(testUserId),
+    })
+    expect(listRes.statusCode, listRes.body).toBe(200)
+    const listed = listRes.json().data.find((e: { id: string }) => e.id === currentTerm.id)
+    expect(listed.participation).toEqual({ totalVotes: 6 })
+    expect(listed.myVotes.voteCount).toBe(3)
+
     // --- current president resolves to the in-progress term's leader ---
     const presidentRes = await app.inject({ method: 'GET', url: '/elections/current-president' })
     expect(presidentRes.statusCode, presidentRes.body).toBe(200)
@@ -197,6 +230,7 @@ describe('presidential terms + current president (real database)', () => {
       electionId: currentTerm.id,
       campaignId: leaderCampaign.id,
       voteCount: 3,
+      termTotalVotes: 6,
       isProvisional: true,
     })
 

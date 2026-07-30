@@ -25,6 +25,33 @@ VoteEligibility:
     nextEligibleAt: { type: string, format: date-time, nullable: true }
     cooldownSeconds: { type: integer, nullable: true }
 
+ElectionParticipation:
+  type: object
+  required: [totalVotes]
+  description: >-
+    Public participation for a term window. totalVotes is ACCEPTED
+    CandidateVote rows in [windowStart, min(windowEnd, now)) for
+    PRESIDENTIAL_RANKING (or ElectionVote count for PARTY_LEADERSHIP).
+  properties:
+    totalVotes: { type: integer }
+
+ElectionMyVotes:
+  type: object
+  required: [voteCount, byCampaign]
+  description: >-
+    The authenticated viewer's ACCEPTED votes inside the term window,
+    broken down by campaign. Null on responses when the caller is a guest.
+  properties:
+    voteCount: { type: integer }
+    byCampaign:
+      type: array
+      items:
+        type: object
+        required: [campaignId, voteCount]
+        properties:
+          campaignId: { type: string }
+          voteCount: { type: integer }
+
 Election:
   type: object
   required: [id, kind, windowStart, windowEnd, status, resultState, version]
@@ -38,6 +65,13 @@ Election:
     resultState: { type: string, enum: [LIVE_PROVISIONAL, DELAYED_PROVISIONAL, UNDER_REVIEW, ADJUSTED, CERTIFIED, ARCHIVED] }
     methodologyVersion: { type: string }
     version: { type: integer }
+    participation: { $ref: './voting.yaml#/ElectionParticipation' }
+    myVotes:
+      type: object
+      allOf:
+        - { $ref: './voting.yaml#/ElectionMyVotes' }
+      nullable: true
+      description: Present only when the caller is authenticated; otherwise null.
 
 ElectionCandidate:
   type: object
@@ -75,7 +109,7 @@ CastBallotInput:
 
 ElectionResults:
   type: object
-  required: [electionId, resultState, methodologyVersion, candidates, generatedAt]
+  required: [electionId, resultState, methodologyVersion, candidates, participation, generatedAt]
   properties:
     electionId: { type: string }
     resultState: { type: string, enum: [LIVE_PROVISIONAL, DELAYED_PROVISIONAL, UNDER_REVIEW, ADJUSTED, CERTIFIED, ARCHIVED] }
@@ -98,21 +132,29 @@ ElectionResults:
           campaignId: { type: string }
           voteCount: { type: integer }
           rank: { type: integer }
+    participation: { $ref: './voting.yaml#/ElectionParticipation' }
+    myVotes:
+      type: object
+      allOf:
+        - { $ref: './voting.yaml#/ElectionMyVotes' }
+      nullable: true
     generatedAt: { type: string, format: date-time }
 
 CurrentPresident:
   type: object
-  required: [electionId, campaignId, termStart, termEnd, voteCount, isProvisional]
+  required: [electionId, campaignId, termStart, termEnd, voteCount, termTotalVotes, isProvisional]
   description: >-
     isProvisional is true while the term is still in progress (the
     incumbent could still be overtaken before the term closes); false once
-    the term is CERTIFIED.
+    the term is CERTIFIED. voteCount is the leader's tally; termTotalVotes
+    is every ACCEPTED vote cast in the term window.
   properties:
     electionId: { type: string }
     campaignId: { type: string }
     termStart: { type: string, format: date-time }
     termEnd: { type: string, format: date-time }
     voteCount: { type: integer }
+    termTotalVotes: { type: integer }
     isProvisional: { type: boolean }
 
 RankingEntry:

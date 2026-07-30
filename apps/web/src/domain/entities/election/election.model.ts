@@ -1,6 +1,15 @@
 export type ElectionKind = 'PRESIDENTIAL_RANKING' | 'PARTY_LEADERSHIP'
 export type ElectionStatus = 'SCHEDULED' | 'OPEN' | 'CLOSED' | 'CERTIFIED' | 'CANCELED'
 
+export type ElectionParticipation = {
+  totalVotes: number
+}
+
+export type ElectionMyVotes = {
+  voteCount: number
+  byCampaign: Array<{ campaignId: string; voteCount: number }>
+}
+
 export type Election = {
   id: string
   kind: ElectionKind
@@ -11,6 +20,8 @@ export type Election = {
   resultState: string
   methodologyVersion?: string
   version: number
+  participation?: ElectionParticipation
+  myVotes?: ElectionMyVotes | null
 }
 
 export type ElectionCandidate = {
@@ -33,6 +44,8 @@ export type ElectionResults = {
   resultState: string
   methodologyVersion: string
   candidates: RankedCandidate[]
+  participation: ElectionParticipation
+  myVotes?: ElectionMyVotes | null
   generatedAt: string
 }
 
@@ -42,5 +55,6 @@ export type CurrentPresident = {
   termStart: string
   termEnd: string
   voteCount: number
+  termTotalVotes: number
   isProvisional: boolean
 }

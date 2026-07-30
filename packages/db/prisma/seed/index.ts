@@ -102,7 +102,7 @@ export async function runSeed() {
   await seedPolls(users, campaignsWithParties, parties)
 
   console.log('\nVoting backlog & rankings')
-  await seedVotingBacklog(users, campaignsWithParties, parties)
+  await seedVotingBacklog(users, campaignsWithParties)
 
   console.log('\nDebates')
   await seedDebates(campaignsWithParties)

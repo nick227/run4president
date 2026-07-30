@@ -15,10 +15,11 @@ export function ElectionRecordComposition() {
     return <p className="text-muted-foreground">Election not found.</p>
   }
 
-  const candidates = results.data?.data?.candidates ?? []
+  const resultsData = results.data?.data
+  const candidates = resultsData?.candidates ?? []
 
-  const resultsSection = results.isLoading ? null : candidates.length === 0 ? (
-    <EmptyState title="No candidates on the ballot yet" />
+  const standingsSection = results.isLoading ? null : candidates.length === 0 ? (
+    <EmptyState title="No votes in this term yet" />
   ) : (
     <div className="space-y-1">
       {candidates.map((c) => (
@@ -32,7 +33,7 @@ export function ElectionRecordComposition() {
     </div>
   )
 
-  const config = raw ? buildElectionDetailRecordConfig(raw, resultsSection) : null
+  const config = raw ? buildElectionDetailRecordConfig(raw, resultsData, standingsSection) : null
 
   return (
     <RecordSurface

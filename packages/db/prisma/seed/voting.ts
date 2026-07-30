@@ -3,7 +3,6 @@ import type { SeededUser } from './users'
 import { SEED_NOW, daysAgo, faker, pickN } from './data'
 
 type CampaignRow = Awaited<ReturnType<typeof db.campaign.findFirstOrThrow>>
-type PartyRow = Awaited<ReturnType<typeof db.party.findFirstOrThrow>>
 
 // 120, not 30 — long enough to cover two full PRESIDENTIAL_TERM_DAYS terms
 // back to back (a certified previous term plus the elapsed portion of the
@@ -33,7 +32,7 @@ function periodKeyFor(window: 'DAY' | 'MONTH' | 'YEAR' | 'ALL_TIME', date: Date)
 // from actual aggregated counts of those rows — two fabricated numbers that
 // could silently contradict each other would be worse than deriving one
 // from the other, even in seed data.
-export async function seedVotingBacklog(users: SeededUser[], campaigns: CampaignRow[], parties: PartyRow[]) {
+export async function seedVotingBacklog(users: SeededUser[], campaigns: CampaignRow[]) {
   const voters = users.filter((u) => u.role === 'MEMBER')
   const activeCampaigns = campaigns.filter((c) => c.status === 'ACTIVE')
 
@@ -174,65 +173,10 @@ export async function seedVotingBacklog(users: SeededUser[], campaigns: Campaign
 
   console.log(`  ✓ ${voteRows.length} candidate votes, ${snapshotCount} ranking snapshots`)
 
-  // --- one party leadership election ---
-  const leadershipParty = parties[0]
-  if (leadershipParty) {
-    const partyMembers = await db.partyMembership.findMany({ where: { partyId: leadershipParty.id, status: 'ACTIVE' } })
-    const candidateCampaigns = activeCampaigns.filter((c) => c.currentPartyId === leadershipParty.id).slice(0, 3)
-
-    const election = await db.election.create({
-      data: {
-        kind: 'PARTY_LEADERSHIP',
-        partyId: leadershipParty.id,
-        windowStart: daysAgo(14),
-        // In the future relative to SEED_NOW, not daysAgo(0) — an OPEN
-        // election whose windowEnd is "now" would immediately settle to
-        // CERTIFIED the moment anyone reads it (ElectionService lazily
-        // closes any OPEN election past its windowEnd, same "no worker
-        // exists" pattern as the River projection), defeating the point of
-        // seeding a currently-running election to demo.
-        windowEnd: daysAgo(-7),
-        status: 'OPEN',
-        resultState: 'LIVE_PROVISIONAL',
-        methodologyVersion: POLICY_VERSION,
-      },
-    })
-
-    const electionCandidates = []
-    for (const campaign of candidateCampaigns) {
-      const ec = await db.electionCandidate.create({
-        data: {
-          electionId: election.id,
-          campaignId: campaign.id,
-          eligibilityStatus: 'ELIGIBLE',
-          candidacyStatement: faker.lorem.sentences(2),
-          acceptedAt: daysAgo(13),
-        },
-      })
-      electionCandidates.push(ec)
-    }
-
-    let ballotCount = 0
-    if (electionCandidates.length > 0) {
-      for (const membership of partyMembers.slice(0, 8)) {
-        const ballot = await db.electionBallot.create({
-          data: {
-            electionId: election.id,
-            voterId: membership.userId,
-            assuranceTier: 'HIGH',
-            policyVersion: POLICY_VERSION,
-            createdAt: daysAgo(faker.number.int({ min: 0, max: 12 })),
-          },
-        })
-        const chosen = faker.helpers.arrayElement(electionCandidates)
-        await db.electionVote.create({
-          data: { ballotId: ballot.id, electionCandidateId: chosen.id },
-        })
-        ballotCount++
-      }
-    }
-    console.log(`  ✓ 1 party leadership election, ${electionCandidates.length} candidates, ${ballotCount} ballots`)
-  }
+  // Party-leadership elections are intentionally not seeded — the public
+  // Elections hub is presidential-only for now, and we are not set up to
+  // facilitate inner-party races in the product UI yet. Integration tests
+  // create their own PARTY_LEADERSHIP fixtures when needed.
 
   // --- presidential terms (PRESIDENTIAL_RANKING) ---
   // No discrete ballot and no admission step for this kind — every user is

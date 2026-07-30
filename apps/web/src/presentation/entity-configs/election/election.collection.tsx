@@ -1,13 +1,10 @@
+import { Landmark } from 'lucide-react'
 import type { CollectionConfig } from '@/presentation/surfaces/collection/collection.types'
 import type { Election } from '@/domain/entities/election/election.model'
+import { humanizeEnumLabel } from '@/lib/formatRelativeTime'
 import { Badge } from '@/presentation/ui/layout/Badge'
+import { DirectoryThumbnail } from '@/presentation/ui/layout/DirectoryThumbnail'
 import { NounLink } from '@/presentation/ui/navigation/NounLink'
-import { PartyNounLink } from '@/presentation/capabilities/party-noun/PartyNounLink'
-
-const KIND_LABEL: Record<Election['kind'], string> = {
-  PRESIDENTIAL_RANKING: 'Presidential term',
-  PARTY_LEADERSHIP: 'Party leadership',
-}
 
 function statusTone(status: Election['status']): 'success' | 'warning' | 'muted' | 'default' {
   if (status === 'OPEN') return 'success'
@@ -16,7 +13,19 @@ function statusTone(status: Election['status']): 'success' | 'warning' | 'muted'
 }
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  })
+}
+
+function termTitle(item: Election) {
+  return `${formatDate(item.windowStart)} – ${formatDate(item.windowEnd)}`
+}
+
+function voteLabel(n: number) {
+  return `${n} vote${n === 1 ? '' : 's'}`
 }
 
 export function buildElectionCollectionConfig(opts: {
@@ -30,23 +39,33 @@ export function buildElectionCollectionConfig(opts: {
     emptyTitle: opts.emptyTitle,
     emptyDescription: opts.emptyDescription,
     getItemKey: (item) => item.id,
-    renderItem: ({ item }) => (
-      <article className="flex items-start justify-between gap-3 py-1">
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <NounLink to={`/elections/${item.id}`} className="block text-base leading-snug">
-            {KIND_LABEL[item.kind]}
-          </NounLink>
-          <p className="text-sm text-muted-foreground">
-            {formatDate(item.windowStart)} – {formatDate(item.windowEnd)}
-          </p>
-          {item.kind === 'PARTY_LEADERSHIP' && item.partyId ? (
-            <p className="text-sm text-muted-foreground">
-              Party: <PartyNounLink partyId={item.partyId} className="text-sm" />
-            </p>
-          ) : null}
-        </div>
-        <Badge tone={statusTone(item.status)}>{item.status}</Badge>
-      </article>
-    ),
+    renderItem: ({ item }) => {
+      const total = item.participation?.totalVotes
+      const mine = item.myVotes?.voteCount
+      return (
+        <article className="directory-row">
+          <DirectoryThumbnail fallbackIcon={Landmark} />
+          <div className="directory-body">
+            <div className="directory-header">
+              <NounLink
+                to={`/elections/${item.id}`}
+                className="directory-title font-semibold text-foreground"
+              >
+                {termTitle(item)}
+              </NounLink>
+              <Badge tone={statusTone(item.status)} className="shrink-0">
+                {humanizeEnumLabel(item.status)}
+              </Badge>
+            </div>
+            {total != null ? (
+              <p className="directory-description">{voteLabel(total)}</p>
+            ) : null}
+            {mine != null && mine > 0 ? (
+              <p className="directory-meta">You: {voteLabel(mine)}</p>
+            ) : null}
+          </div>
+        </article>
+      )
+    },
   }
 }

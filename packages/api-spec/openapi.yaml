@@ -251,6 +251,23 @@ paths:
           name: partyId
           schema:
             type: string
+          description: Filter to campaigns currently affiliated with this party.
+        - in: query
+          name: independent
+          schema:
+            type: boolean
+          description: When true, only campaigns with no current party affiliation. Ignored if partyId is set.
+        - in: query
+          name: answer
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+              pattern: ^[a-z0-9-]+:[a-z0-9-]+$
+          description: |
+            Political-direction poll filters as questionCode:choice pairs (e.g. political-spectrum:left). Repeat the param to AND multiple answers.
       responses:
         '200':
           description: Candidate directory
@@ -4144,6 +4161,10 @@ components:
         introVideoMediaId:
           type: string
           nullable: true
+        currentPartyId:
+          type: string
+          nullable: true
+          description: Set to a party id to affiliate, or null to run as Independent.
         version:
           type: integer
     TransparencyRecord:
@@ -4710,6 +4731,13 @@ components:
                 type: string
               label:
                 type: string
+              shortLabel:
+                type: string
+                description: Compact label for directory filter chips.
+              imageMediaId:
+                type: string
+                nullable: true
+                description: Stable Media id backing imageUrl — kept alongside the resolved URL so it can be re-resolved if storage/URL scheme ever changes.
               imageUrl:
                 type: string
                 nullable: true
@@ -4977,6 +5005,7 @@ components:
                       - SINGLE_CHOICE
                       - MULTIPLE_CHOICE
                       - RATING
+                      - LONG_TEXT
                   options:
                     type: array
                     minItems: 2
@@ -5247,6 +5276,35 @@ components:
         cooldownSeconds:
           type: integer
           nullable: true
+    ElectionParticipation:
+      type: object
+      required:
+        - totalVotes
+      description: Public participation for a term window. totalVotes is ACCEPTED CandidateVote rows in [windowStart, min(windowEnd, now)) for PRESIDENTIAL_RANKING (or ElectionVote count for PARTY_LEADERSHIP).
+      properties:
+        totalVotes:
+          type: integer
+    ElectionMyVotes:
+      type: object
+      required:
+        - voteCount
+        - byCampaign
+      description: The authenticated viewer's ACCEPTED votes inside the term window, broken down by campaign. Null on responses when the caller is a guest.
+      properties:
+        voteCount:
+          type: integer
+        byCampaign:
+          type: array
+          items:
+            type: object
+            required:
+              - campaignId
+              - voteCount
+            properties:
+              campaignId:
+                type: string
+              voteCount:
+                type: integer
     Election:
       type: object
       required:
@@ -5295,6 +5353,14 @@ components:
           type: string
         version:
           type: integer
+        participation:
+          $ref: '#/components/schemas/ElectionParticipation'
+        myVotes:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/ElectionMyVotes'
+          nullable: true
+          description: Present only when the caller is authenticated; otherwise null.
     ElectionCandidate:
       type: object
       required:
@@ -5376,6 +5442,7 @@ components:
         - resultState
         - methodologyVersion
         - candidates
+        - participation
         - generatedAt
       properties:
         electionId:
@@ -5411,6 +5478,13 @@ components:
                 type: integer
               rank:
                 type: integer
+        participation:
+          $ref: '#/components/schemas/ElectionParticipation'
+        myVotes:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/ElectionMyVotes'
+          nullable: true
         generatedAt:
           type: string
           format: date-time
@@ -5422,8 +5496,9 @@ components:
         - termStart
         - termEnd
         - voteCount
+        - termTotalVotes
         - isProvisional
-      description: isProvisional is true while the term is still in progress (the incumbent could still be overtaken before the term closes); false once the term is CERTIFIED.
+      description: isProvisional is true while the term is still in progress (the incumbent could still be overtaken before the term closes); false once the term is CERTIFIED. voteCount is the leader's tally; termTotalVotes is every ACCEPTED vote cast in the term window.
       properties:
         electionId:
           type: string
@@ -5436,6 +5511,8 @@ components:
           type: string
           format: date-time
         voteCount:
+          type: integer
+        termTotalVotes:
           type: integer
         isProvisional:
           type: boolean
@@ -5899,6 +5976,13 @@ components:
         activeSpeakerId:
           type: string
           nullable: true
+        reactionCounts:
+          type: object
+          additionalProperties: true
+          description: Durable running total per reaction kind (e.g. CLAP), independent of the live SSE delta stream.
+        viewerCount:
+          type: integer
+          description: Currently connected viewers (participants + audience). In-memory — resets on server restart, updates live via the events stream.
         version:
           type: integer
         participants:
@@ -5999,6 +6083,27 @@ components:
         attachmentMediaId:
           type: string
           nullable: true
+        attachmentMediaUrl:
+          type: string
+          nullable: true
+          description: Resolved at read time for inline playback, viewing, or download.
+        attachmentMediaKind:
+          type: string
+          nullable: true
+          enum:
+            - IMAGE
+            - AUDIO
+            - VIDEO
+            - FILE
+        attachmentMediaFilename:
+          type: string
+          nullable: true
+        attachmentMediaContentType:
+          type: string
+          nullable: true
+        attachmentMediaSizeBytes:
+          type: integer
+          nullable: true
         status:
           type: string
           enum:
@@ -6015,8 +6120,8 @@ components:
       properties:
         body:
           type: string
-          minLength: 1
           maxLength: 4000
+          description: May be empty when attachmentMediaId is present.
         clientId:
           type: string
           description: Client-generated ID for optimistic-send reconciliation, unique per (channel, sender).

@@ -2013,6 +2013,8 @@ export interface components {
             location?: string;
             portraitMediaId?: string | null;
             introVideoMediaId?: string | null;
+            /** @description Set to a party id to affiliate, or null to run as Independent. */
+            currentPartyId?: string | null;
             version: number;
         };
         TransparencyRecord: {
@@ -2207,6 +2209,10 @@ export interface components {
             options?: {
                 value?: string;
                 label?: string;
+                /** @description Compact label for directory filter chips. */
+                shortLabel?: string;
+                /** @description Stable Media id backing imageUrl — kept alongside the resolved URL so it can be re-resolved if storage/URL scheme ever changes. */
+                imageMediaId?: string | null;
                 /** @description Resolved at question-creation time — a self-authored poll answer's image, if any. */
                 imageUrl?: string | null;
             }[] | null;
@@ -2304,7 +2310,7 @@ export interface components {
                 newQuestion?: {
                     wording: string;
                     /** @enum {string} */
-                    answerType: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "RATING";
+                    answerType: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "RATING" | "LONG_TEXT";
                     options?: {
                         value?: string;
                         label?: string;
@@ -2419,6 +2425,18 @@ export interface components {
             nextEligibleAt?: string | null;
             cooldownSeconds?: number | null;
         };
+        /** @description Public participation for a term window. totalVotes is ACCEPTED CandidateVote rows in [windowStart, min(windowEnd, now)) for PRESIDENTIAL_RANKING (or ElectionVote count for PARTY_LEADERSHIP). */
+        ElectionParticipation: {
+            totalVotes: number;
+        };
+        /** @description The authenticated viewer's ACCEPTED votes inside the term window, broken down by campaign. Null on responses when the caller is a guest. */
+        ElectionMyVotes: {
+            voteCount: number;
+            byCampaign: {
+                campaignId: string;
+                voteCount: number;
+            }[];
+        };
         Election: {
             id: string;
             /** @enum {string} */
@@ -2434,6 +2452,9 @@ export interface components {
             resultState: "LIVE_PROVISIONAL" | "DELAYED_PROVISIONAL" | "UNDER_REVIEW" | "ADJUSTED" | "CERTIFIED" | "ARCHIVED";
             methodologyVersion?: string;
             version: number;
+            participation?: components["schemas"]["ElectionParticipation"];
+            /** @description Present only when the caller is authenticated; otherwise null. */
+            myVotes?: components["schemas"]["ElectionMyVotes"] | null;
         };
         ElectionCandidate: {
             id: string;
@@ -2475,10 +2496,12 @@ export interface components {
                 voteCount: number;
                 rank: number;
             }[];
+            participation: components["schemas"]["ElectionParticipation"];
+            myVotes?: components["schemas"]["ElectionMyVotes"] | null;
             /** Format: date-time */
             generatedAt: string;
         };
-        /** @description isProvisional is true while the term is still in progress (the incumbent could still be overtaken before the term closes); false once the term is CERTIFIED. */
+        /** @description isProvisional is true while the term is still in progress (the incumbent could still be overtaken before the term closes); false once the term is CERTIFIED. voteCount is the leader's tally; termTotalVotes is every ACCEPTED vote cast in the term window. */
         CurrentPresident: {
             electionId: string;
             campaignId: string;
@@ -2487,6 +2510,7 @@ export interface components {
             /** Format: date-time */
             termEnd: string;
             voteCount: number;
+            termTotalVotes: number;
             isProvisional: boolean;
         };
         RankingEntry: {
@@ -2663,6 +2687,12 @@ export interface components {
             /** Format: date-time */
             roundEndsAt?: string | null;
             activeSpeakerId?: string | null;
+            /** @description Durable running total per reaction kind (e.g. CLAP), independent of the live SSE delta stream. */
+            reactionCounts?: {
+                [key: string]: unknown;
+            };
+            /** @description Currently connected viewers (participants + audience). In-memory — resets on server restart, updates live via the events stream. */
+            viewerCount?: number;
             version: number;
             participants?: {
                 campaignId?: string;
@@ -2699,12 +2729,20 @@ export interface components {
             clientId?: string | null;
             body: string;
             attachmentMediaId?: string | null;
+            /** @description Resolved at read time for inline playback, viewing, or download. */
+            attachmentMediaUrl?: string | null;
+            /** @enum {string|null} */
+            attachmentMediaKind?: "IMAGE" | "AUDIO" | "VIDEO" | "FILE" | null;
+            attachmentMediaFilename?: string | null;
+            attachmentMediaContentType?: string | null;
+            attachmentMediaSizeBytes?: number | null;
             /** @enum {string} */
             status: "SENT" | "DELIVERED" | "REMOVED";
             /** Format: date-time */
             createdAt: string;
         };
         SendMessageInput: {
+            /** @description May be empty when attachmentMediaId is present. */
             body: string;
             /** @description Client-generated ID for optimistic-send reconciliation, unique per (channel, sender). */
             clientId?: string;
@@ -3107,7 +3145,12 @@ export interface operations {
                 /** @description Simple text search within this resource. */
                 q?: components["parameters"]["SearchQuery"];
                 status?: "DRAFT" | "ACTIVE" | "SUSPENDED_OWNER" | "SUSPENDED_PLATFORM" | "WITHDRAWN" | "ARCHIVED";
+                /** @description Filter to campaigns currently affiliated with this party. */
                 partyId?: string;
+                /** @description When true, only campaigns with no current party affiliation. Ignored if partyId is set. */
+                independent?: boolean;
+                /** @description Political-direction poll filters as questionCode:choice pairs (e.g. political-spectrum:left). Repeat the param to AND multiple answers. */
+                answer?: string[];
             };
             header?: never;
             path?: never;

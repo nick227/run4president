@@ -63,7 +63,13 @@ function walkForBareObjects(node: unknown, path: string) {
   if (obj.type === 'object') {
     const hasProperties = obj.properties && typeof obj.properties === 'object' && Object.keys(obj.properties).length > 0
     const hasAdditionalProperties = 'additionalProperties' in obj
-    if (!hasProperties && !hasAdditionalProperties) {
+    // allOf-wrapped $ref (+ optional nullable) is the project's intentional
+    // nullable-object pattern — shape comes from the composed schema(s),
+    // not from inline properties. Without this exemption the pattern can't
+    // live in components.schemas (only inline under paths, where this walk
+    // doesn't run).
+    const hasAllOf = Array.isArray(obj.allOf) && obj.allOf.length > 0
+    if (!hasProperties && !hasAdditionalProperties && !hasAllOf) {
       bareObjectViolations.push(path)
     }
   }

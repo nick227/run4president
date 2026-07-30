@@ -191,6 +191,10 @@ components:
       $ref: './components/schemas/voting.yaml#/CandidateVote'
     VoteEligibility:
       $ref: './components/schemas/voting.yaml#/VoteEligibility'
+    ElectionParticipation:
+      $ref: './components/schemas/voting.yaml#/ElectionParticipation'
+    ElectionMyVotes:
+      $ref: './components/schemas/voting.yaml#/ElectionMyVotes'
     Election:
       $ref: './components/schemas/voting.yaml#/Election'
     ElectionCandidate:

@@ -86,7 +86,8 @@ export function CurrentPresidentHero() {
 
       <p className="text-xs text-muted-foreground">
         Term: {formatDate(data.termStart)} – {formatDate(data.termEnd)} · {data.voteCount} vote
-        {data.voteCount === 1 ? '' : 's'}
+        {data.voteCount === 1 ? '' : 's'} leading · {data.termTotalVotes} vote
+        {data.termTotalVotes === 1 ? '' : 's'} cast
       </p>
     </Link>
   )
