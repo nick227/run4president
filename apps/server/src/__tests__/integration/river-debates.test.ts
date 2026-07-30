@@ -88,7 +88,7 @@ describe.sequential('debate River lifecycle (real database)', () => {
     await worker.drain()
     const active = await db.riverItem.findUniqueOrThrow({ where: { id: upcoming.id } })
     expect(active.sourceEntityVersion).toBe(2)
-    expect(active.publishedAt.getTime()).toBeGreaterThanOrEqual(upcoming.publishedAt.getTime())
+    expect(active.publishedAt.getTime()).toBe(upcoming.publishedAt.getTime())
     expect(active.renderPayloadJson).toMatchObject({
       lifecycleState: 'ACTIVE',
       debateStatus: 'LIVE',
@@ -126,7 +126,7 @@ describe.sequential('debate River lifecycle (real database)', () => {
 
     const past = await db.riverItem.findUniqueOrThrow({ where: { id: upcoming.id } })
     expect(past.sourceEntityVersion).toBe(5)
-    expect(past.publishedAt.getTime()).toBeGreaterThanOrEqual(active.publishedAt.getTime())
+    expect(past.publishedAt.getTime()).toBe(upcoming.publishedAt.getTime())
     expect(past.renderPayloadJson).toMatchObject({
       lifecycleState: 'PAST',
       debateStatus: 'COMPLETED',
@@ -225,5 +225,74 @@ describe.sequential('debate River lifecycle (real database)', () => {
     expect(river.statusCode, river.body).toBe(200)
     expect(river.json().data.map((item: any) => item.sourceEntityId)).toContain(canceledSetup.debate.id)
     expect(river.json().data.map((item: any) => item.sourceEntityId)).not.toContain(hiddenSetup.debate.id)
+  })
+
+  // Invariant requested during review of the debate-visibility fix: a
+  // pending invite must never leak through River either, independent of
+  // Debate.status — an instant challenge is created LIVE before the
+  // invitee has responded, and a scheduled one sits at SCHEDULED the whole
+  // time it's pending. Both must project suppressed (moderationState
+  // REMOVED) and never appear in GET /river, exactly like assertDebateReadable
+  // hides them from GET /debates and GET /debates/{id}.
+  it('never projects a visible River item for a debate with any still-INVITED participant, regardless of Debate.status', async () => {
+    const pendingUsers = await Promise.all([
+      db.user.create({ data: { email: `river-pending-live-a-${crypto.randomUUID()}@test.local`, passwordHash: 'x' } }),
+      db.user.create({ data: { email: `river-pending-live-b-${crypto.randomUUID()}@test.local`, passwordHash: 'x' } }),
+      db.user.create({ data: { email: `river-pending-sched-a-${crypto.randomUUID()}@test.local`, passwordHash: 'x' } }),
+      db.user.create({ data: { email: `river-pending-sched-b-${crypto.randomUUID()}@test.local`, passwordHash: 'x' } }),
+      db.user.create({ data: { email: `river-pending-bystander-${crypto.randomUUID()}@test.local`, passwordHash: 'x' } }),
+    ])
+    const [liveA, liveB, schedA, schedB, bystander] = pendingUsers.map((u) => u.id)
+
+    // Instant (LIVE) — invitee never responds.
+    await db.campaign.create({ data: { ownerId: liveA!, handle: `river-pending-live-a-${crypto.randomUUID().slice(0, 6)}`, publicName: 'Live Initiator' } })
+    const liveInvitee = await db.campaign.create({ data: { ownerId: liveB!, handle: `river-pending-live-b-${crypto.randomUUID().slice(0, 6)}`, publicName: 'Live Invitee' } })
+    const liveChallenge = await app.inject({
+      method: 'POST',
+      url: '/debate-challenges',
+      headers: asAuth(liveA!),
+      payload: { title: 'Pending live debate', durationMinutes: 30, inviteeCampaignIds: [liveInvitee.id] },
+    })
+    expect(liveChallenge.statusCode, liveChallenge.body).toBe(201)
+    const liveDebateId = liveChallenge.json().data.debateId as string
+    expect((await db.debate.findUniqueOrThrow({ where: { id: liveDebateId } })).status).toBe('LIVE')
+
+    // Scheduled (future) — invitee never responds.
+    await db.campaign.create({ data: { ownerId: schedA!, handle: `river-pending-sched-a-${crypto.randomUUID().slice(0, 6)}`, publicName: 'Sched Initiator' } })
+    const schedInvitee = await db.campaign.create({ data: { ownerId: schedB!, handle: `river-pending-sched-b-${crypto.randomUUID().slice(0, 6)}`, publicName: 'Sched Invitee' } })
+    const schedChallenge = await app.inject({
+      method: 'POST',
+      url: '/debate-challenges',
+      headers: asAuth(schedA!),
+      payload: {
+        title: 'Pending scheduled debate',
+        durationMinutes: 30,
+        inviteeCampaignIds: [schedInvitee.id],
+        proposedAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    })
+    expect(schedChallenge.statusCode, schedChallenge.body).toBe(201)
+    const schedDebateId = schedChallenge.json().data.debateId as string
+    expect((await db.debate.findUniqueOrThrow({ where: { id: schedDebateId } })).status).toBe('SCHEDULED')
+
+    await worker.drain()
+
+    const liveItem = await db.riverItem.findUnique({ where: { dedupeKey: `debate:${liveDebateId}` } })
+    expect(liveItem).not.toBeNull()
+    expect(liveItem!.moderationState).toBe('REMOVED')
+
+    const schedItem = await db.riverItem.findUnique({ where: { dedupeKey: `debate:${schedDebateId}` } })
+    expect(schedItem).not.toBeNull()
+    expect(schedItem!.moderationState).toBe('REMOVED')
+
+    const river = await app.inject({
+      method: 'GET',
+      url: '/river?sourceEntityType=Debate',
+      headers: asAuth(bystander!),
+    })
+    expect(river.statusCode, river.body).toBe(200)
+    const projectedIds = river.json().data.map((item: any) => item.sourceEntityId)
+    expect(projectedIds).not.toContain(liveDebateId)
+    expect(projectedIds).not.toContain(schedDebateId)
   })
 })

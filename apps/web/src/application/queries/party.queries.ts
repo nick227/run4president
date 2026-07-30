@@ -1,8 +1,12 @@
-import { useParty } from '@project/sdk'
+import { useParties, useParty } from '@project/sdk'
 import type { Party } from '@/domain/entities/party/party.model'
 
 export function usePartyQuery(partyId: string) {
   return useParty(partyId)
+}
+
+export function usePartiesQuery(params?: { q?: string }) {
+  return useParties(params)
 }
 
 export function mapParty(data: {

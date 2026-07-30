@@ -65,7 +65,7 @@ CreatePollInput:
             required: [wording, answerType]
             properties:
               wording: { type: string, minLength: 1, maxLength: 500 }
-              answerType: { type: string, enum: [SINGLE_CHOICE, MULTIPLE_CHOICE, RATING] }
+              answerType: { type: string, enum: [SINGLE_CHOICE, MULTIPLE_CHOICE, RATING, LONG_TEXT] }
               options:
                 type: array
                 minItems: 2

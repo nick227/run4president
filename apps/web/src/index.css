@@ -124,4 +124,59 @@
   .primary-action {
     @apply w-full sm:w-auto;
   }
+
+  /*
+   * Directory list language — shared by Polls / Debates / Elections /
+   * Candidates / Stories. Flat editorial rows; CollectionItem owns the
+   * separator. No tinted card backgrounds, outer radius, or box-shadow.
+   */
+  .directory-row {
+    @apply flex items-start gap-3 py-3;
+  }
+
+  .directory-thumb {
+    @apply shrink-0 overflow-hidden bg-muted;
+    width: 5.5rem;
+    aspect-ratio: 4 / 3;
+  }
+
+  .directory-body {
+    @apply min-w-0 flex-1 space-y-1;
+  }
+
+  .directory-header {
+    @apply flex items-start justify-between gap-3;
+  }
+
+  /* Structural only — pair with utility `text-foreground font-semibold`
+     when wrapping NounLink so those beat NounLink's text-primary. */
+  .directory-title {
+    @apply block text-base leading-snug;
+  }
+
+  .directory-description {
+    @apply line-clamp-2 text-sm text-muted-foreground;
+  }
+
+  .directory-meta {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .directory-actions {
+    @apply flex flex-col gap-3 pt-3 sm:flex-row sm:items-center sm:justify-between;
+  }
+
+  .chip {
+    @apply inline-flex min-h-9 items-center rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 active:bg-slate-100;
+    @apply hover:underline-offset-4 hover:underline;
+    @apply active:bg-slate-100;
+    @apply hover:bg-slate-50;
+    @apply hover:text-slate-900;
+    @apply hover:border-slate-400;
+    @apply text-sm underline-offset-4 hover:underline;
+  }
+
+  .chip-active {
+    @apply border-primary bg-primary text-primary-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground;
+  }
 }

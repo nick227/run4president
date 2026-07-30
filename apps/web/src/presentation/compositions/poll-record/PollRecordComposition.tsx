@@ -6,6 +6,7 @@ import { buildPollDetailRecordConfig } from '@/presentation/entity-configs/poll/
 import { mapPoll, usePollQuery } from '@/application/queries/poll.queries'
 import { usePublishPollCommand } from '@/application/commands/poll.commands'
 import { useCurrentUserQuery } from '@/application/queries/auth.queries'
+import { usePollViewerStatus } from '@/presentation/capabilities/polls/PollViewerActions'
 
 export function PollRecordComposition() {
   const { pollId } = useParams<{ pollId: string }>()
@@ -13,6 +14,10 @@ export function PollRecordComposition() {
   const me = useCurrentUserQuery()
   const publishPoll = usePublishPollCommand(pollId!)
   const poll = query.data?.data ? mapPoll(query.data.data) : null
+  const viewer = usePollViewerStatus(pollId!, {
+    allowRevision: poll?.allowRevision ?? false,
+    status: poll?.status ?? 'DRAFT',
+  })
 
   if (!poll && !query.isLoading) {
     return <p className="text-muted-foreground">Poll not found.</p>
@@ -34,11 +39,15 @@ export function PollRecordComposition() {
     <RecordSurface
       config={
         poll
-          ? buildPollDetailRecordConfig(poll, {
-              canPublish,
-              isPublishing: publishPoll.isPending,
-              onPublish,
-            })
+          ? buildPollDetailRecordConfig(
+              poll,
+              {
+                canPublish,
+                isPublishing: publishPoll.isPending,
+                onPublish,
+              },
+              viewer,
+            )
           : { variant: 'public', title: '', sections: [] }
       }
       isLoading={query.isLoading}

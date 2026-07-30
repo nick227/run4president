@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { FormSurface } from '@/presentation/surfaces/form/FormSurface'
 import { buildLoginFormConfig } from '@/presentation/entity-configs/user/user.form'
 import { useLoginCommand } from '@/application/commands/auth.commands'
-import { AuthShell } from './AuthShell'
+import { AuthenticationPanel } from './AuthenticationPanel'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { toast } from 'sonner'
 import { ApiError } from '@project/sdk'
@@ -12,7 +12,7 @@ export function LoginComposition() {
   const login = useLoginCommand()
 
   return (
-    <AuthShell>
+    <AuthenticationPanel>
       <FormSurface
         config={buildLoginFormConfig()}
         isLoading={login.isPending}
@@ -35,6 +35,6 @@ export function LoginComposition() {
           </div>
         }
       />
-    </AuthShell>
+    </AuthenticationPanel>
   )
 }

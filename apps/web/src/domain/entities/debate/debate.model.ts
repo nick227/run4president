@@ -16,6 +16,8 @@ export type Debate = {
   currentRound: number
   roundEndsAt?: string | null
   activeSpeakerId?: string | null
+  reactionCounts: Record<string, number>
+  viewerCount: number
   topicId?: string | null
   visibility?: string
   moderationState?: string

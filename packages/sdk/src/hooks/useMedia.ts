@@ -3,14 +3,16 @@ import { getApiClient } from '../client'
 import { throwApiError } from './apiError'
 
 function blobToBase64(blob: Blob): Promise<string> {
+  if (!blob.size) return Promise.reject(new Error('Media file is empty. Please record it again.'))
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(reader.error ?? new Error('Could not read media'))
     reader.onload = () => {
       const result = String(reader.result ?? '')
-      const comma = result.indexOf(',')
-      if (comma < 0) reject(new Error('Could not encode media'))
-      else resolve(result.slice(comma + 1))
+      const marker = ';base64,'
+      const markerIndex = result.indexOf(marker)
+      if (markerIndex < 0) reject(new Error('Could not encode media'))
+      else resolve(result.slice(markerIndex + marker.length))
     }
     reader.readAsDataURL(blob)
   })
@@ -23,11 +25,15 @@ export function useUploadMedia() {
       kind: 'IMAGE' | 'AUDIO' | 'VIDEO' | 'FILE'
       filename: string
       blob: Blob
+      contentType?: string
       width?: number
       height?: number
       durationSeconds?: number
     }) => {
-      const contentType = input.blob.type
+      const contentType = input.contentType ?? input.blob.type
+      // Encode before issuing an upload target so an empty or unreadable blob
+      // cannot leave an orphaned UPLOADING media record.
+      const contentBase64 = await blobToBase64(input.blob)
       const issued = await getApiClient().POST('/media/uploads', {
         body: { kind: input.kind, filename: input.filename, contentType },
       })
@@ -35,7 +41,6 @@ export function useUploadMedia() {
       const mediaId = issued.data?.data?.mediaId
       if (!mediaId) throw new Error('Upload target did not include a media ID')
 
-      const contentBase64 = await blobToBase64(input.blob)
       const uploaded = await getApiClient().PUT('/media/{mediaId}/content', {
         params: { path: { mediaId } },
         body: { contentBase64, contentType },

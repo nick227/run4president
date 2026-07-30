@@ -1,10 +1,15 @@
-import { Link, useSearchParams } from 'react-router-dom'
+import { FileText } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { useStoryDirectoryQuery, mapPost, useTopicsQuery } from '@/application/queries/post.queries'
 import { CollectionSurface } from '@/presentation/surfaces/collection/CollectionSurface'
 import type { CollectionConfig } from '@/presentation/surfaces/collection/collection.types'
 import type { Post } from '@/domain/entities/post/post.model'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { Badge } from '@/presentation/ui/layout/Badge'
+import { DirectoryEyebrow } from '@/presentation/ui/layout/DirectoryEyebrow'
+import { DirectoryThumbnail } from '@/presentation/ui/layout/DirectoryThumbnail'
+import { FilterChips } from '@/presentation/ui/navigation/FilterChips'
+import { NounLink } from '@/presentation/ui/navigation/NounLink'
 import { resolveMediaUrl } from '@/infrastructure/media/urls'
 
 function config(): CollectionConfig<Post> {
@@ -12,37 +17,63 @@ function config(): CollectionConfig<Post> {
     variant: 'directory',
     title: 'Stories',
     description: 'News, proposals, opinions, and ideas.',
-    headerAction: <ActionLink className="whitespace-nowrap" to="/compose?format=story">Write a story</ActionLink>,
+    headerAction: (
+      <ActionLink className="whitespace-nowrap" to="/compose?format=story">
+        Write a story
+      </ActionLink>
+    ),
     emptyTitle: 'No stories yet',
     emptyDescription: 'Published stories will appear here.',
     getItemKey: (post) => post.id,
     renderItem: ({ item }) => {
-      const thumbnail = item.media.find((media) => media.id === item.thumbnailMediaId) ?? item.media[0]
+      const thumbnail =
+        item.media.find((media) => media.id === item.thumbnailMediaId) ?? item.media[0]
+      const imageSrc =
+        thumbnail?.thumbnailUrl || (thumbnail?.kind !== 'VIDEO' ? thumbnail?.url : null)
+      const videoSrc =
+        thumbnail?.kind === 'VIDEO' && thumbnail.url && !thumbnail.thumbnailUrl
+          ? thumbnail.url
+          : null
+      const authorHref = item.author.campaignId
+        ? `/campaigns/${item.author.campaignId}`
+        : null
+
       return (
-        <article className="grid grid-cols-[6rem_1fr] gap-4 py-2">
-          {thumbnail?.kind === 'VIDEO' && thumbnail.url && !thumbnail.thumbnailUrl ? (
-            <video
-              src={resolveMediaUrl(thumbnail.url)}
-              aria-label={`${item.title} video preview`}
-              className="h-24 w-24 rounded-md object-cover"
-              muted
-              playsInline
-              preload="metadata"
+        <article className="directory-row">
+          <DirectoryThumbnail
+            src={imageSrc ? resolveMediaUrl(imageSrc) : null}
+            videoSrc={videoSrc ? resolveMediaUrl(videoSrc) : null}
+            alt={item.title ? `${item.title} preview` : ''}
+            fallbackIcon={FileText}
+          />
+          <div className="directory-body">
+            <DirectoryEyebrow
+              owner={
+                authorHref ? (
+                  <NounLink to={authorHref} className="text-xs font-medium">
+                    {item.author.displayName}
+                  </NounLink>
+                ) : (
+                  item.author.displayName
+                )
+              }
+              typeLabel="Story"
+              at={item.createdAt}
             />
-          ) : thumbnail?.thumbnailUrl || thumbnail?.url ? (
-            <img
-              src={resolveMediaUrl(thumbnail.thumbnailUrl ?? thumbnail.url!)}
-              alt=""
-              className="h-24 w-24 rounded-md object-cover"
-            />
-          ) : <div className="h-24 w-24 rounded-md bg-muted" />}
-          <div className="min-w-0 space-y-1">
-            {item.category ? <Badge tone="muted">{item.category.name}</Badge> : null}
-            <Link to={`/posts/${item.id}`} className="block font-semibold text-foreground hover:underline">
-              {item.title}
-            </Link>
-            <p className="line-clamp-2 text-sm text-muted-foreground">{item.body}</p>
-            <p className="micro">{item.author.displayName}</p>
+            <div className="directory-header">
+              <NounLink
+                to={`/posts/${item.id}`}
+                className="directory-title font-semibold text-foreground"
+              >
+                {item.title}
+              </NounLink>
+              {item.category ? (
+                <Badge tone="muted" className="shrink-0">
+                  {item.category.name}
+                </Badge>
+              ) : null}
+            </div>
+            <p className="directory-description">{item.body}</p>
           </div>
         </article>
       )
@@ -57,22 +88,21 @@ export function BlogDirectoryComposition() {
   const topics = useTopicsQuery()
   const group = topics.data?.data?.find((topic) => topic.slug === 'blog-categories')
   const categories = topics.data?.data?.filter((topic) => topic.parentId === group?.id) ?? []
-  const items = (query.data?.pages.flatMap((page) => page.data) ?? []).map((post) => mapPost(post as Post))
+  const items = (query.data?.pages.flatMap((page) => page.data) ?? []).map((post) =>
+    mapPost(post as Post),
+  )
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2" aria-label="Story categories">
-        <button className="text-sm underline-offset-4 hover:underline" onClick={() => setParams({})}>All</button>
-        {categories.map((category) => (
-          <button
-            key={category.id}
-            className="text-sm underline-offset-4 hover:underline"
-            onClick={() => setParams({ category: category.id })}
-          >
-            {category.name}
-          </button>
-        ))}
-      </div>
+      <FilterChips
+        label="Story categories"
+        value={categoryId}
+        options={[
+          { label: 'All' },
+          ...categories.map((category) => ({ label: category.name, value: category.id })),
+        ]}
+        onChange={(category) => setParams(category ? { category } : {})}
+      />
       <CollectionSurface
         config={config()}
         items={items}

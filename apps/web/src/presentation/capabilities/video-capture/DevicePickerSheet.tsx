@@ -3,6 +3,7 @@ import { cn } from '@/presentation/ui/cn'
 
 type DevicePickerSheetProps = {
   open: boolean
+  showAudio?: boolean
   devices: MediaDeviceInfoLite[]
   videoDeviceId?: string
   audioDeviceId?: string
@@ -15,6 +16,7 @@ type DevicePickerSheetProps = {
 
 export function DevicePickerSheet({
   open,
+  showAudio = true,
   devices,
   videoDeviceId,
   audioDeviceId,
@@ -34,7 +36,7 @@ export function DevicePickerSheet({
       <div className="w-full rounded-t-2xl bg-zinc-950 text-white px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[70dvh] overflow-y-auto">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/25" />
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-semibold">Camera & mic</h2>
+          <h2 className="text-sm font-semibold">{showAudio ? 'Camera & mic' : 'Camera'}</h2>
           <button type="button" className="text-sm text-white/70" onClick={onClose}>
             Done
           </button>
@@ -63,24 +65,26 @@ export function DevicePickerSheet({
           )}
         </section>
 
-        <section className="space-y-2 mb-5">
-          <p className="text-[11px] uppercase tracking-wide text-white/45">Microphones</p>
-          {mics.map((device) => (
-            <button
-              key={device.deviceId}
-              type="button"
-              onClick={() => onSelectAudio(device.deviceId)}
-              className={cn(
-                'w-full text-left rounded-lg px-3 py-2.5 text-sm border',
-                audioDeviceId === device.deviceId
-                  ? 'border-white bg-white/10'
-                  : 'border-white/10 bg-white/5',
-              )}
-            >
-              {device.label}
-            </button>
-          ))}
-        </section>
+        {showAudio ? (
+          <section className="space-y-2 mb-5">
+            <p className="text-[11px] uppercase tracking-wide text-white/45">Microphones</p>
+            {mics.map((device) => (
+              <button
+                key={device.deviceId}
+                type="button"
+                onClick={() => onSelectAudio(device.deviceId)}
+                className={cn(
+                  'w-full text-left rounded-lg px-3 py-2.5 text-sm border',
+                  audioDeviceId === device.deviceId
+                    ? 'border-white bg-white/10'
+                    : 'border-white/10 bg-white/5',
+                )}
+              >
+                {device.label}
+              </button>
+            ))}
+          </section>
+        ) : null}
 
         <div className="flex gap-2">
           <button

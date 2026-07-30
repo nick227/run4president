@@ -1,4 +1,4 @@
-import { db } from '@project/db'
+import { db, RIVER_RENDER_KIND } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
 import { POST_INCLUDE, toPost } from './PostService'
 import { appendRiverDomainEvent } from './DomainEventService'
@@ -67,31 +67,88 @@ function slugifyHandle(name: string): string {
   return slug
 }
 
+/** Parse `questionCode:choice` query values into structured filters. */
+function parseAnswerFilters(raw: unknown): Array<{ code: string; choice: string }> {
+  const values = !raw ? [] : Array.isArray(raw) ? raw : [raw]
+  const out: Array<{ code: string; choice: string }> = []
+  for (const value of values) {
+    if (typeof value !== 'string') continue
+    const sep = value.indexOf(':')
+    if (sep <= 0 || sep === value.length - 1) continue
+    out.push({ code: value.slice(0, sep), choice: value.slice(sep + 1) })
+  }
+  return out
+}
+
+function asBoolean(value: unknown): boolean {
+  return value === true || value === 'true' || value === '1'
+}
+
 export class CampaignService {
-  async list(opts: { cursor?: string; limit?: number; q?: string; status?: string; partyId?: string }) {
+  async list(opts: {
+    cursor?: string
+    limit?: number
+    q?: string
+    status?: string
+    partyId?: string
+    independent?: boolean | string
+    answer?: string | string[]
+  }) {
     const limit = normalizeLimit(opts.limit)
     const cursor = decodeCursor(opts.cursor)
+    const answerFilters = parseAnswerFilters(opts.answer)
+
+    // partyId wins over independent — a specific party is more precise.
+    const partyFilter = opts.partyId
+      ? { currentPartyId: opts.partyId }
+      : asBoolean(opts.independent)
+        ? { currentPartyId: null }
+        : {}
+
+    // Each direction answer requires a completed political-direction response
+    // from the campaign owner with that current choice. AND across answers so
+    // multi-chip filters narrow rather than union.
+    const directionFilters = answerFilters.map(({ code, choice }) => ({
+      owner: {
+        pollResponses: {
+          some: {
+            status: 'COMPLETED' as const,
+            poll: { slug: 'political-direction' },
+            answers: {
+              some: {
+                isCurrent: true,
+                valueJson: { path: ['choice'], equals: choice },
+                pollQuestion: { questionVersion: { code } },
+              },
+            },
+          },
+        },
+      },
+    }))
 
     const campaigns = await db.campaign.findMany({
       where: {
-        ...(opts.status ? { status: opts.status as any } : {}),
-        ...(opts.partyId ? { currentPartyId: opts.partyId } : {}),
-        ...(opts.q
-          ? {
-              OR: [
-                { publicName: { contains: opts.q, mode: 'insensitive' as const } },
-                { handle: { contains: opts.q, mode: 'insensitive' as const } },
-              ],
-            }
-          : {}),
-        ...(cursor
-          ? {
-              OR: [
-                { createdAt: { lt: new Date(cursor.createdAt) } },
-                { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
-              ],
-            }
-          : {}),
+        AND: [
+          ...(opts.status ? [{ status: opts.status as any }] : []),
+          ...(Object.keys(partyFilter).length ? [partyFilter] : []),
+          ...directionFilters,
+          ...(opts.q
+            ? [{
+                OR: [
+                  { publicName: { contains: opts.q, mode: 'insensitive' as const } },
+                  { handle: { contains: opts.q, mode: 'insensitive' as const } },
+                ],
+              }]
+            : []),
+          ...(cursor
+            ? [{
+                OR: [
+                  { createdAt: { lt: new Date(cursor.createdAt) } },
+                  { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
+                ],
+              }]
+            : []),
+        ],
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
@@ -161,16 +218,69 @@ export class CampaignService {
       location?: string
       portraitMediaId?: string | null
       introVideoMediaId?: string | null
+      currentPartyId?: string | null
     },
   ) {
     await this._assertOwner(campaignId, userId)
 
-    const { version, ...fields } = input
-    const result = await db.campaign.updateMany({
-      where: { id: campaignId, version },
-      data: { ...fields, version: { increment: 1 } },
+    const { version, currentPartyId, ...fields } = input
+    const partyProvided = Object.prototype.hasOwnProperty.call(input, 'currentPartyId')
+
+    if (partyProvided && currentPartyId) {
+      const party = await db.party.findUnique({ where: { id: currentPartyId }, select: { id: true, status: true } })
+      if (!party) throw { statusCode: 404, message: 'Party not found' }
+      if (party.status !== 'ACTIVE') throw { statusCode: 409, message: 'Party is not accepting affiliations' }
+    }
+
+    await db.$transaction(async (tx) => {
+      const current = await tx.campaign.findUnique({
+        where: { id: campaignId },
+        select: { currentPartyId: true, ownerId: true, version: true },
+      })
+      if (!current || current.version !== version) {
+        throw { statusCode: 409, message: 'Campaign was modified by another request — refetch and retry' }
+      }
+
+      const result = await tx.campaign.updateMany({
+        where: { id: campaignId, version },
+        data: {
+          ...fields,
+          ...(partyProvided ? { currentPartyId: currentPartyId ?? null } : {}),
+          version: { increment: 1 },
+        },
+      })
+      if (result.count === 0) {
+        throw { statusCode: 409, message: 'Campaign was modified by another request — refetch and retry' }
+      }
+
+      if (!partyProvided || current.currentPartyId === (currentPartyId ?? null)) return
+
+      const now = new Date()
+      await tx.partyAffiliationHistory.updateMany({
+        where: { campaignId, endAt: null },
+        data: { endAt: now },
+      })
+
+      if (currentPartyId) {
+        await tx.partyAffiliationHistory.create({
+          data: { campaignId, partyId: currentPartyId, startAt: now },
+        })
+        const membership = await tx.partyMembership.findFirst({
+          where: { partyId: currentPartyId, userId: current.ownerId, status: 'ACTIVE' },
+        })
+        if (!membership) {
+          await tx.partyMembership.create({
+            data: {
+              partyId: currentPartyId,
+              userId: current.ownerId,
+              role: 'MEMBER',
+              status: 'ACTIVE',
+              joinedAt: now,
+            },
+          })
+        }
+      }
     })
-    if (result.count === 0) throw { statusCode: 409, message: 'Campaign was modified by another request — refetch and retry' }
 
     return this.get(campaignId)
   }
@@ -200,7 +310,7 @@ export class CampaignService {
           partyId: launched.currentPartyId,
           publishedAt: launched.launchedAt!.toISOString(),
           visibility: 'PUBLIC',
-          renderKind: 'campaign_launched',
+          renderKind: RIVER_RENDER_KIND.campaignLaunched,
           renderPayload: {
             creatorDisplayName: launched.publicName,
             creatorAvatarUrl: launched.portraitMedia?.url ?? null,

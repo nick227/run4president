@@ -37,6 +37,32 @@ export async function bearerAuth(request: any, _reply: any, _params: any) {
   request.user = session.user
 }
 
+// A handful of read routes (e.g. GET /polls/{pollId}) declare security:[] so
+// guests can reach genuinely public content — but openapi-glue never invokes
+// a securityHandler for security:[] operations, even when the caller *did*
+// send a valid session cookie. Without this, `request.user` would be
+// undefined there regardless of whether the caller is logged in, breaking
+// any "readable by PUBLIC, or by an authenticated owner/AUTHENTICATED-tier
+// caller" check those services make. Registered as a global onRequest hook
+// (index.ts) so it runs before glue's per-route security handlers and never
+// throws — an absent/invalid token just means an anonymous request, not a
+// failure.
+export async function softAuth(request: any) {
+  const rawToken =
+    request.cookies?.token ??
+    request.headers.authorization?.replace('Bearer ', '')
+  if (!rawToken) return
+
+  const session = await db.session.findUnique({
+    where: { tokenHash: hashToken(rawToken) },
+    include: { user: { include: { campaign: { select: { id: true, handle: true } } } } },
+  })
+  if (!session || session.revokedAt || session.expiresAt < new Date()) return
+  if (session.user.deletedAt || session.user.suspendedAt) return
+
+  request.user = session.user
+}
+
 // adminAuth = bearerAuth + role check. Spec description: "ADMIN/MODERATOR"
 // both pass — moderation queue and question-bank editorial actions are
 // MODERATOR-reachable, not ADMIN-only.

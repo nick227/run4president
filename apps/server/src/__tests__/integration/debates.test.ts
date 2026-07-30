@@ -363,7 +363,11 @@ describe('debate challenges + session lifecycle (real database)', () => {
       headers: asAuth(testAdminUserId),
     })
     expect(removeMsgRes.statusCode).toBe(200)
-    expect(removeMsgRes.json().data.body).toContain('removed')
+    // Body is blanked (not a server-side placeholder string) — the client
+    // renders the "Removed" state off `status`, same as every other
+    // moderated-content pattern in this app.
+    expect(removeMsgRes.json().data.status).toBe('REMOVED')
+    expect(removeMsgRes.json().data.body).toBe('')
 
     // Moderation: Remove participant
     const removePartRes = await app.inject({

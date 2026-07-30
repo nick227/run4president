@@ -2,7 +2,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { FormSurface } from '@/presentation/surfaces/form/FormSurface'
 import { buildRecoverConfirmFormConfig } from '@/presentation/entity-configs/user/user.form'
 import { useConfirmRecoveryCommand } from '@/application/commands/auth.commands'
-import { AuthShell } from './AuthShell'
+import { AuthenticationPanel } from './AuthenticationPanel'
 import { toast } from 'sonner'
 import { ApiError } from '@project/sdk'
 
@@ -13,7 +13,7 @@ export function RecoverConfirmComposition() {
   const tokenFromUrl = params.get('token') ?? ''
 
   return (
-    <AuthShell>
+    <AuthenticationPanel>
       <FormSurface
         config={{
           ...buildRecoverConfirmFormConfig(),
@@ -30,6 +30,6 @@ export function RecoverConfirmComposition() {
           }
         }}
       />
-    </AuthShell>
+    </AuthenticationPanel>
   )
 }

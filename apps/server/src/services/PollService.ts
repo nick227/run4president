@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto'
-import { db } from '@project/db'
+import { db, RIVER_RENDER_KIND } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
 import { appendRiverDomainEvent } from './DomainEventService'
 
@@ -111,10 +111,24 @@ export function normalizedOptions(question: any) {
     ? question.optionsJson.map((option: any) => ({
         value: String(option?.value ?? ''),
         label: String(option?.label ?? option?.value ?? ''),
+        shortLabel: option?.shortLabel ? String(option.shortLabel) : undefined,
+        imageMediaId: option?.imageMediaId ?? null,
         imageUrl: option?.imageUrl ?? null,
       }))
     : []
 }
+
+// Marks a Question row as minted by the simple poll builder rather than the
+// curated, editorial question bank — grep-able so a future deletePoll (no
+// such operation exists yet) knows which Questions are safe to garbage
+// collect. Lifecycle decision: an ad-hoc Question is scoped 1:1 to the poll
+// that created it and is never reused elsewhere, so deleting that poll
+// should delete its ad-hoc Questions too (not leave them orphaned) —
+// opposite of a bank Question, which must never be deleted while anything
+// could still reference it. When deletePoll is built: after cascading the
+// poll's own PollQuestion rows, delete any `code` under this prefix that
+// now has zero remaining `pollQuestions` rows; never touch anything else.
+const AD_HOC_QUESTION_CODE_PREFIX = 'poll-question-'
 
 function deriveVisibility(audience: string): 'PUBLIC' | 'AUTHENTICATED' | 'PARTY_MEMBERS' {
   if (audience === 'AUTHENTICATED') return 'AUTHENTICATED'
@@ -150,14 +164,25 @@ async function resolveOptionImages(options: Array<{ value?: string; label?: stri
     if (option.imageMediaId && !urlById.has(option.imageMediaId)) {
       throw { statusCode: 400, message: `Answer image ${option.imageMediaId} was not found` }
     }
-    return { value, label, imageUrl: option.imageMediaId ? urlById.get(option.imageMediaId) ?? null : null }
+    // imageUrl is a denormalized snapshot (today, Media.url is a permanent
+    // /media/{id}/content path, not an expiring signed URL — see
+    // MediaService.complete). imageMediaId is kept alongside it so a future
+    // storage-backend migration (content.prisma's MediaObject doc comment
+    // already anticipates moving to S3-compatible storage) can re-resolve
+    // every option's image from a stable ID instead of a possibly-stale URL.
+    return {
+      value,
+      label,
+      imageMediaId: option.imageMediaId ?? null,
+      imageUrl: option.imageMediaId ? urlById.get(option.imageMediaId) ?? null : null,
+    }
   })
 }
 
 // Builds the optionsJson for a self-authored (non-bank) question — the
 // simple poll builder's single-question path. Returns the option count too,
-// since MULTIPLE_CHOICE's maxSelections validation needs it and RATING has
-// no discrete options array to count.
+// since MULTIPLE_CHOICE's maxSelections validation needs it and RATING/text
+// questions have no discrete options array to count.
 async function buildInlineQuestionOptions(newQuestion: {
   wording: string
   answerType: string
@@ -170,8 +195,11 @@ async function buildInlineQuestionOptions(newQuestion: {
     }
     return { optionsJson: { ratingMax: newQuestion.ratingMax }, optionCount: newQuestion.ratingMax }
   }
+  if (newQuestion.answerType === 'LONG_TEXT') {
+    return { optionsJson: null, optionCount: 0 }
+  }
   if (newQuestion.answerType !== 'SINGLE_CHOICE' && newQuestion.answerType !== 'MULTIPLE_CHOICE') {
-    throw { statusCode: 400, message: 'The poll builder only supports SINGLE_CHOICE, MULTIPLE_CHOICE, or RATING' }
+    throw { statusCode: 400, message: 'The poll builder only supports SINGLE_CHOICE, MULTIPLE_CHOICE, RATING, or LONG_TEXT' }
   }
   const options = newQuestion.options ?? []
   if (options.length < 2 || options.length > 10) {
@@ -312,7 +340,7 @@ export async function appendPollRiverEvent(tx: any, poll: any, eventType: string
       partyId: poll.ownerPartyId,
       publishedAt: new Date().toISOString(),
       visibility: poll.audience === 'AUTHENTICATED' ? 'AUTHENTICATED' : 'PUBLIC',
-      renderKind: 'poll',
+      renderKind: RIVER_RENDER_KIND.poll,
       suppressed,
       renderPayload: {
         creatorDisplayName: poll.ownerType === 'PLATFORM' ? 'Platform poll' : null,
@@ -324,6 +352,7 @@ export async function appendPollRiverEvent(tx: any, poll: any, eventType: string
         endAt: poll.endAt?.toISOString() ?? null,
         resultVisibility: poll.resultVisibility,
         resultsVisible: resultsAreVisible(poll),
+        allowRevision: poll.allowRevision === true,
         sampleSize: aggregate.sampleSize,
         questions: aggregate.questions,
         inlineEligible: poll.pollQuestions.length === 1
@@ -400,14 +429,21 @@ export class PollService {
     if (!staff && !campaignOwner) throw { statusCode: 403, message: 'You cannot manage this poll' }
   }
 
-  async list(opts: { cursor?: string; limit?: number; ownerCampaignId?: string; ownerPartyId?: string; status?: string }) {
+  async list(
+    opts: { cursor?: string; limit?: number; ownerCampaignId?: string; ownerPartyId?: string; status?: string },
+    viewerId?: string,
+  ) {
     const limit = normalizeLimit(opts.limit)
     const cursor = decodeCursor(opts.cursor)
+    // AUTHENTICATED-audience polls are only "readable" to a caller who is
+    // actually authenticated — this route has security:[] so guests can
+    // reach it too, and a guest must see PUBLIC only.
+    const audienceFilter = viewerId ? READABLE_AUDIENCE : ('PUBLIC' as const)
 
     const polls = await db.poll.findMany({
       where: {
-        visibility: READABLE_AUDIENCE,
-        audience: READABLE_AUDIENCE,
+        visibility: audienceFilter,
+        audience: audienceFilter,
         moderationState: 'CLEAN',
         status: {
           in: opts.status && ['SCHEDULED', 'ACTIVE', 'CLOSED', 'ARCHIVED'].includes(opts.status)
@@ -546,7 +582,7 @@ export class PollService {
         }
         const created = await tx.question.create({
           data: {
-            code: `poll-question-${randomUUID()}`,
+            code: `${AD_HOC_QUESTION_CODE_PREFIX}${randomUUID()}`,
             version: 1,
             wording: newQuestion.wording,
             answerType: newQuestion.answerType as any,
@@ -588,11 +624,16 @@ export class PollService {
   // fetch it — otherwise a just-created poll 404s for the one person who
   // needs to see it in order to publish it.
   private async assertReadable(poll: any, viewerId?: string) {
-    const publiclyReadable = ['PUBLIC', 'AUTHENTICATED'].includes(poll.visibility)
-      && ['PUBLIC', 'AUTHENTICATED'].includes(poll.audience)
+    // This route has security:[] so anonymous callers can reach it too — a
+    // guest may only read a PUBLIC-tier poll; the AUTHENTICATED tier
+    // requires an actual authenticated caller, not just a matching field
+    // on the poll itself.
+    const tierOk = (poll.visibility === 'PUBLIC' && poll.audience === 'PUBLIC')
+      || (Boolean(viewerId) && poll.visibility === 'AUTHENTICATED' && poll.audience === 'AUTHENTICATED')
+    const readable = tierOk
       && poll.moderationState === 'CLEAN'
       && ['SCHEDULED', 'ACTIVE', 'CLOSED', 'ARCHIVED'].includes(poll.status)
-    if (publiclyReadable) return
+    if (readable) return
     if (!viewerId) throw { statusCode: 404, message: 'Poll not found' }
     const actor = await db.user.findUnique({ where: { id: viewerId }, select: { role: true, campaign: { select: { id: true } } } })
     const staff = actor?.role === 'ADMIN' || actor?.role === 'MODERATOR'
@@ -720,15 +761,17 @@ export class PollService {
     return toPoll(closed)
   }
 
-  async getResults(pollId: string) {
+  async getResults(pollId: string, viewerId?: string) {
     const poll = await db.poll.findUnique({
       where: { id: pollId },
       include: { pollQuestions: { include: { questionVersion: true }, orderBy: { order: 'asc' } } },
     })
     if (!poll) throw { statusCode: 404, message: 'Poll not found' }
-    if (!['PUBLIC', 'AUTHENTICATED'].includes(poll.visibility)
-      || !['PUBLIC', 'AUTHENTICATED'].includes(poll.audience)
-      || poll.moderationState !== 'CLEAN') {
+    // Same guest-vs-authenticated tier distinction as assertReadable — this
+    // route also has security:[].
+    const tierOk = (poll.visibility === 'PUBLIC' && poll.audience === 'PUBLIC')
+      || (Boolean(viewerId) && poll.visibility === 'AUTHENTICATED' && poll.audience === 'AUTHENTICATED')
+    if (!tierOk || poll.moderationState !== 'CLEAN') {
       throw { statusCode: 403, message: 'Results are not available for this audience' }
     }
     if (poll.status === 'DRAFT') throw { statusCode: 403, message: 'Results are not available before the poll is published' }

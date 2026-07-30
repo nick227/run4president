@@ -134,7 +134,7 @@ The page must feel like a campaign headquarters, not a social profile.
 
 1. Candidate hero and vote
 2. Thirty-second introduction
-3. Campaign case: statement, slogan, priorities
+3. Campaign: statement, slogan, priorities
 4. Positions and issues
 5. Transparency record
 6. Featured current update or poll

@@ -9,7 +9,7 @@ export async function seedParties(
   const activeCampaigns = campaigns.filter((c) => c.status === 'ACTIVE')
   const parties: Awaited<ReturnType<typeof db.party.create>>[] = []
 
-  // First 4 active campaigns become party leaders, one per party.
+  // First N active campaigns become party leaders, one per party.
   for (let i = 0; i < PARTIES.length; i++) {
     const spec = PARTIES[i]!
     const leaderCampaign = activeCampaigns[i]

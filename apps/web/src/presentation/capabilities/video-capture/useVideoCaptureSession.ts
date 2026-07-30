@@ -12,10 +12,12 @@ import type { CapturePhase } from '@/presentation/surfaces/capture/capture.types
 const MAX_SECONDS = 30
 const COUNTDOWN_SECONDS = 3
 
-export function useVideoCaptureSession() {
+export function useVideoCaptureSession(options?: { includeAudio?: boolean }) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
+  const connectionAttemptRef = useRef(0)
+  const connectionQueueRef = useRef<Promise<void>>(Promise.resolve())
   const chunksRef = useRef<Blob[]>([])
   const startedAtRef = useRef<number | null>(null)
   const accumulatedMsRef = useRef(0)
@@ -54,26 +56,63 @@ export function useVideoCaptureSession() {
   }, [])
 
   const connectCamera = useCallback(
-    async (opts?: { videoDeviceId?: string; audioDeviceId?: string; facingMode?: 'user' | 'environment' }) => {
+    (opts?: { videoDeviceId?: string; audioDeviceId?: string; facingMode?: 'user' | 'environment' }) => {
+      const attempt = ++connectionAttemptRef.current
       setPhase('requesting_permission')
       setErrorMessage(null)
-      try {
-        const stream = await openCameraStream({
-          videoDeviceId: opts?.videoDeviceId ?? videoDeviceId,
-          audioDeviceId: opts?.audioDeviceId ?? audioDeviceId,
-          facingMode: opts?.facingMode ?? facingMode,
+
+      const task = connectionQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          if (attempt !== connectionAttemptRef.current) return
+          stopStream(streamRef.current)
+          streamRef.current = null
+
+          let stream: MediaStream
+          try {
+            stream = await openCameraStream({
+              videoDeviceId: opts?.videoDeviceId ?? videoDeviceId,
+              audioDeviceId: opts?.audioDeviceId ?? audioDeviceId,
+              facingMode: opts?.facingMode ?? facingMode,
+              includeAudio: options?.includeAudio ?? true,
+            })
+          } catch (err) {
+            if (attempt !== connectionAttemptRef.current) return
+            setPhase('error')
+            const message = err instanceof Error ? err.message : ''
+            const cameraBusy =
+              (err instanceof DOMException &&
+                (err.name === 'NotReadableError' || err.name === 'AbortError')) ||
+              /allocate video|videosource|device.*(?:busy|use)/i.test(message)
+            setErrorMessage(
+              cameraBusy
+                ? 'Camera is busy. Close other camera apps, then reconnect.'
+                : message || 'Camera permission denied or unavailable.',
+            )
+            return
+          }
+
+          if (attempt !== connectionAttemptRef.current) {
+            stopStream(stream)
+            return
+          }
+          await attachStream(stream)
+          const list = await listMediaDevices()
+          if (attempt !== connectionAttemptRef.current) {
+            if (streamRef.current === stream) {
+              stopStream(stream)
+              streamRef.current = null
+            }
+            return
+          }
+          setDevices(list)
+          setPhase('ready')
         })
-        await attachStream(stream)
-        await refreshDevices()
-        setPhase('ready')
-      } catch (err) {
-        setPhase('error')
-        setErrorMessage(
-          err instanceof Error ? err.message : 'Camera permission denied or unavailable.',
-        )
-      }
+
+      connectionQueueRef.current = task
+      return task
     },
-    [attachStream, audioDeviceId, facingMode, refreshDevices, videoDeviceId],
+    [attachStream, audioDeviceId, facingMode, options?.includeAudio, videoDeviceId],
   )
 
   const clearTick = useCallback(() => {
@@ -122,6 +161,9 @@ export function useVideoCaptureSession() {
     }
     recorder.onstop = () => {
       const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'video/webm' })
+      stopStream(streamRef.current)
+      streamRef.current = null
+      if (videoRef.current) videoRef.current.srcObject = null
       setRecordedBlob(blob)
       const url = URL.createObjectURL(blob)
       setPreviewUrl((prev) => {
@@ -209,12 +251,52 @@ export function useVideoCaptureSession() {
   }, [clearTick, connectCamera, stopAudio])
 
   const disconnectCamera = useCallback(async () => {
-    await restart()
+    connectionAttemptRef.current += 1
+    clearTick()
+    stopAudio()
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      recorderRef.current.onstop = null
+      recorderRef.current.stop()
+    }
+    recorderRef.current = null
+    chunksRef.current = []
+    accumulatedMsRef.current = 0
+    startedAtRef.current = null
     stopStream(streamRef.current)
     streamRef.current = null
     if (videoRef.current) videoRef.current.srcObject = null
+    setElapsedSeconds(0)
+    setRecordedBlob(null)
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return null
+    })
     setPhase('idle')
-  }, [restart])
+  }, [clearTick, stopAudio])
+
+  const capturePhoto = useCallback(async () => {
+    const video = videoRef.current
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      throw new Error('Camera is not ready yet')
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Photo capture is unavailable')
+    if (mirrored) {
+      context.translate(canvas.width, 0)
+      context.scale(-1, 1)
+    }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height)
+    return new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => blob ? resolve(blob) : reject(new Error('Could not capture photo')),
+        'image/jpeg',
+        0.92,
+      )
+    })
+  }, [mirrored])
 
   const flipCamera = useCallback(async () => {
     const next = facingMode === 'user' ? 'environment' : 'user'
@@ -242,6 +324,7 @@ export function useVideoCaptureSession() {
 
   useEffect(() => {
     return () => {
+      connectionAttemptRef.current += 1
       clearTick()
       stopAudio()
       stopStream(streamRef.current)
@@ -276,6 +359,7 @@ export function useVideoCaptureSession() {
     finishRecording,
     restart,
     disconnectCamera,
+    capturePhoto,
     flipCamera,
     selectVideoDevice,
     selectAudioDevice,

@@ -76,6 +76,8 @@ Debate:
     currentRound: { type: integer }
     roundEndsAt: { type: string, format: date-time, nullable: true }
     activeSpeakerId: { type: string, nullable: true }
+    reactionCounts: { type: object, additionalProperties: true, description: "Durable running total per reaction kind (e.g. CLAP), independent of the live SSE delta stream." }
+    viewerCount: { type: integer, description: "Currently connected viewers (participants + audience). In-memory — resets on server restart, updates live via the events stream." }
     version: { type: integer }
     participants:
       type: array

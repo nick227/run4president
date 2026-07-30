@@ -2,14 +2,7 @@ import { db } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
 
 // Reads only the RiverItem projection table — never joins source entities.
-// See 02_PRODUCT_REQUIREMENTS.md "River" and packages/db/prisma/schema/river.prisma.
-//
-// Population is a separate concern: a worker (not built yet — later phase,
-// alongside the domain event outbox consumers) upserts RiverItem rows from
-// DomainEventOutbox. Until that worker exists this table has no rows, so
-// this endpoint correctly returns an empty page rather than assembling one
-// from Post/Poll/etc. — building the projection worker is not a
-// prerequisite for the read path to be correct.
+// Populated by RiverWorker from DomainEventOutbox (in-process poller).
 export class RiverService {
   async getPage(opts: { cursor?: string; limit?: number; topicId?: string; partyId?: string; creatorCampaignId?: string; renderKind?: string; sourceEntityType?: string }) {
     const limit = normalizeLimit(opts.limit)

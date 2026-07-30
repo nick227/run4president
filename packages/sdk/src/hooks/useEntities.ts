@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { getApiClient } from '../client'
 import { throwApiError } from './apiError'
 
@@ -40,6 +40,28 @@ export function useParty(partyId: string) {
       return data!
     },
     enabled: Boolean(partyId),
+  })
+}
+
+export function useParties(params: { q?: string; enabled?: boolean } = {}) {
+  return useInfiniteQuery({
+    queryKey: ['parties', 'list', params],
+    queryFn: async ({ pageParam }) => {
+      const { data, error, response } = await getApiClient().GET('/parties', {
+        params: {
+          query: {
+            cursor: pageParam,
+            limit: 50,
+            q: params.q,
+          },
+        },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    getNextPageParam: (lastPage) => lastPage.meta.nextCursor ?? undefined,
+    initialPageParam: undefined as string | undefined,
+    enabled: params.enabled ?? true,
   })
 }
 

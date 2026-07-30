@@ -32,6 +32,7 @@ export class DatabaseMediaStorage {
             status: true,
             moderationState: true,
             contentType: true,
+            originalFilename: true,
           },
         },
       },

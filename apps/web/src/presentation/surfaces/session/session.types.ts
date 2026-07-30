@@ -5,7 +5,13 @@ export type SessionLifecycle = 'waiting' | 'active' | 'interrupted' | 'completed
 export type SessionConfig = {
   title: string
   lifecycle: SessionLifecycle
-  sidebar?: ReactNode
+  /** Small actions next to the title (e.g. Pause/Complete) — not a whole
+   * control panel, just the couple of buttons that belong at page level. */
+  headerAction?: ReactNode
+  /** Renders below the timeline/composer — role-specific controls (e.g.
+   * audience reactions, moderator tools). Not a side column; this is a
+   * single-column surface. */
+  footer?: ReactNode
   composer?: ReactNode
 }
 

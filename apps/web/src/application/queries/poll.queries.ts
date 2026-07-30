@@ -24,22 +24,67 @@ export function useMyPollResponseQuery(pollId: string) {
 export function mapPollSummary(data: {
   id: string
   purpose?: string | null
+  description?: string | null
+  thumbnailMediaUrl?: string | null
   status: PollSummary['status']
   ownerType: PollSummary['ownerType']
   ownerCampaignId?: string | null
   ownerPartyId?: string | null
   slug?: string | null
-  questions?: unknown[]
+  startAt?: string | null
+  allowRevision?: boolean
+  resultVisibility?: PollSummary['resultVisibility']
+  questions?: Array<{
+    id: string
+    pollId: string
+    questionVersionId: string
+    order: number
+    config?: { maxSelections?: number } | null
+    question?: {
+      code?: string
+      wording?: string
+      answerType?: string
+      options?: Array<{
+        value?: string
+        label?: string
+        shortLabel?: string
+        imageUrl?: string | null
+      }> | null
+    } | null
+  }>
 }): PollSummary {
+  const questions: PollQuestion[] = (data.questions ?? []).map((q) => ({
+    id: q.id,
+    pollId: q.pollId,
+    questionVersionId: q.questionVersionId,
+    order: q.order,
+    config: q.config ?? null,
+    code: q.question?.code,
+    wording: q.question?.wording,
+    answerType: q.question?.answerType,
+    options: q.question?.options?.map((option) => ({
+      value: option.value ?? '',
+      label: option.label ?? option.value ?? '',
+      shortLabel: option.shortLabel,
+      imageUrl: option.imageUrl ?? null,
+    })) ?? null,
+  }))
+
   return {
     id: data.id,
     purpose: data.purpose,
+    description: data.description ?? null,
+    thumbnailMediaUrl: data.thumbnailMediaUrl ?? null,
     status: data.status,
     ownerType: data.ownerType,
     ownerCampaignId: data.ownerCampaignId,
     ownerPartyId: data.ownerPartyId,
     slug: data.slug ?? null,
-    questionCount: data.questions?.length ?? 0,
+    startAt: data.startAt ?? null,
+    questionCount: questions.length,
+    allowRevision: data.allowRevision ?? false,
+    resultVisibility: data.resultVisibility ?? 'ON_CLOSE',
+    questions,
   }
 }
 
@@ -61,9 +106,15 @@ export function mapPoll(data: {
     order: number
     config?: { maxSelections?: number } | null
     question?: {
+      code?: string
       wording?: string
       answerType?: string
-      options?: Array<{ value?: string; label?: string; imageUrl?: string | null }> | null
+      options?: Array<{
+        value?: string
+        label?: string
+        shortLabel?: string
+        imageUrl?: string | null
+      }> | null
     } | null
   }>
 }): Poll {
@@ -73,11 +124,13 @@ export function mapPoll(data: {
     questionVersionId: q.questionVersionId,
     order: q.order,
     config: q.config ?? null,
+    code: q.question?.code,
     wording: q.question?.wording,
     answerType: q.question?.answerType,
     options: q.question?.options?.map((o) => ({
       value: o.value ?? '',
       label: o.label ?? o.value ?? '',
+      shortLabel: o.shortLabel,
       imageUrl: o.imageUrl ?? null,
     })) ?? null,
   }))

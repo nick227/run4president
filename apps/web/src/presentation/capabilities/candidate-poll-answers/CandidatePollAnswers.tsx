@@ -1,38 +1,13 @@
 import { Link } from 'react-router-dom'
 import { useCandidatePollResponsesQuery } from '@/application/queries/candidate.queries'
 import { POLITICAL_DIRECTION_POLL_SLUG } from '@/domain/entities/poll/standard-polls'
+import { formatPollAnswer, formatTakenAt } from '@/domain/entities/poll/poll.format'
 import { EmptyState } from '@/presentation/ui/feedback/EmptyState'
 import { Skeleton } from '@/presentation/ui/feedback/Skeleton'
 import { Button } from '@/presentation/ui/forms/Button'
 import { ClipboardList } from 'lucide-react'
 
 type AnswerOption = { value: string; label: string }
-
-function formatAnswer(
-  value: unknown,
-  options?: AnswerOption[] | null,
-): string {
-  if (value === null || value === undefined) return '—'
-  if (typeof value === 'object') {
-    const v = value as Record<string, unknown>
-    if ('choice' in v) {
-      const choices = Array.isArray(v.choice) ? v.choice.map(String) : [String(v.choice)]
-      return choices
-        .map((c) => options?.find((o) => o.value === c)?.label ?? c)
-        .join(', ')
-    }
-    if ('value' in v) return String(v.value)
-    if ('text' in v) return String(v.text)
-    return JSON.stringify(value)
-  }
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  if (Array.isArray(value)) return value.map((v) => String(v)).join(', ')
-  return String(value)
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-}
 
 type PollResponseItem = {
   pollId: string
@@ -59,7 +34,7 @@ function PollAnswerCard({
     <div
       className={
         featured
-          ? 'rounded-lg border-2 border-primary/30 bg-primary/5 p-4 space-y-3'
+          ? 'p-4 space-y-3'
           : 'rounded-lg border p-3 space-y-2'
       }
     >
@@ -71,7 +46,7 @@ function PollAnswerCard({
           </p>
         </div>
         <span className="text-xs text-muted-foreground shrink-0">
-          {formatDate(response.completedAt)}
+          {formatTakenAt(response.completedAt)}
         </span>
       </div>
       <ul className={featured ? 'space-y-3' : 'space-y-1.5'}>
@@ -82,7 +57,7 @@ function PollAnswerCard({
               {featured ? '' : ': '}
             </span>
             <span className={featured ? 'text-base font-semibold' : 'font-medium'}>
-              {formatAnswer(answer.valueJson, answer.options)}
+              {formatPollAnswer(answer.valueJson, answer.options)}
             </span>
           </li>
         ))}
@@ -122,8 +97,8 @@ export function CandidatePollAnswers({ campaignId }: { campaignId: string }) {
     return (
       <EmptyState
         icon={ClipboardList}
-        title="No public poll answers yet"
-        description="Answers to public polls will appear here once this candidate completes one."
+        title="No public poll participation yet"
+        description="Completed, publicly attributable poll responses will appear here."
       />
     )
   }

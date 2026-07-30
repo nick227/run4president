@@ -24,8 +24,12 @@ export async function getMedia(request: any, reply: any) {
 
 export async function getMediaContent(request: any, reply: any) {
   const object = await mediaService.getContent(request.params.mediaId)
+  const disposition = request.query?.download === '1' ? 'attachment' : 'inline'
+  const encodedFilename = encodeURIComponent(object.originalFilename ?? 'attachment')
+    .replace(/['()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)
   return reply
     .type(object.contentType)
+    .header('Content-Disposition', `${disposition}; filename*=UTF-8''${encodedFilename}`)
     .header('ETag', `"${object.checksum}"`)
     .header('Cache-Control', 'public, max-age=31536000, immutable')
     .send(object.content)

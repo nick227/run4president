@@ -1,6 +1,7 @@
 import { BadgeCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '@/presentation/ui/layout/Avatar'
+import { resolveMediaUrl } from '@/infrastructure/media/urls'
 import { Badge } from '@/presentation/ui/layout/Badge'
 import { NounLink } from '@/presentation/ui/navigation/NounLink'
 
@@ -60,7 +61,13 @@ export function CandidateIdentityBlock({
   const statusLabel = STATUS_LABEL[status] ?? status
   const statusTone = STATUS_TONE[status] ?? 'muted'
 
-  const avatar = <Avatar src={portraitUrl} name={name} size={isHero ? 'lg' : 'md'} />
+  const avatar = (
+    <Avatar
+      src={portraitUrl ? resolveMediaUrl(portraitUrl) : null}
+      name={name}
+      size={isHero ? 'lg' : 'md'}
+    />
+  )
   const nameEl = isHero ? (
     <span className="display truncate">{name}</span>
   ) : nameHref ? (

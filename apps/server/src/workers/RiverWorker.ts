@@ -1,8 +1,14 @@
-import { db } from '@project/db'
+import { db, RIVER_CONSUMER, RIVER_MAX_ATTEMPTS, postRenderKind } from '@project/db'
 
-const CONSUMER = 'RIVER'
-const DEFAULT_MAX_ATTEMPTS = 5
 const PROJECTABLE_VISIBILITIES = new Set(['PUBLIC', 'AUTHENTICATED'])
+
+export type RiverWorkerHealth = {
+  polling: boolean
+  lastSuccessfulBatchAt: string | null
+  pending: number
+  failed: number
+  oldestPendingAgeMs: number | null
+}
 
 type PostEventPayload = {
   postId: string
@@ -36,7 +42,6 @@ type GenericRiverPayload = {
     creatorCampaignId?: string | null
     partyId?: string | null
     publishedAt: string
-    sortAt?: string
     visibility: 'PUBLIC' | 'AUTHENTICATED'
     renderKind: string
     renderPayload: Record<string, unknown>
@@ -57,35 +62,33 @@ function isPostPayload(value: unknown): value is PostEventPayload {
   )
 }
 
-function renderKind(format: string) {
-  return `post_${format.toLowerCase()}`
-}
-
 function isGenericRiverPayload(value: unknown): value is GenericRiverPayload {
   if (!value || typeof value !== 'object') return false
-  const river = (value as any).river
+  const river = (value as { river?: unknown }).river
+  if (!river || typeof river !== 'object') return false
+  const r = river as Record<string, unknown>
   return (
-    river &&
-    typeof river === 'object' &&
-    typeof river.dedupeKey === 'string' &&
-    typeof river.sourceEntityType === 'string' &&
-    (river.creatorType === 'CAMPAIGN' || river.creatorType === 'SYSTEM') &&
-    typeof river.publishedAt === 'string' &&
-    (river.visibility === 'PUBLIC' || river.visibility === 'AUTHENTICATED') &&
-    typeof river.renderKind === 'string' &&
-    river.renderPayload &&
-    typeof river.renderPayload === 'object'
+    typeof r.dedupeKey === 'string' &&
+    typeof r.sourceEntityType === 'string' &&
+    (r.creatorType === 'CAMPAIGN' || r.creatorType === 'SYSTEM') &&
+    typeof r.publishedAt === 'string' &&
+    (r.visibility === 'PUBLIC' || r.visibility === 'AUTHENTICATED') &&
+    typeof r.renderKind === 'string' &&
+    r.renderPayload !== null &&
+    typeof r.renderPayload === 'object'
   )
 }
 
 export class RiverWorker {
   private running = false
+  private stopPolling: (() => void) | null = null
+  private lastSuccessfulBatchAt: Date | null = null
 
   async runBatch(opts: { limit?: number; maxAttempts?: number } = {}) {
-    const maxAttempts = opts.maxAttempts ?? DEFAULT_MAX_ATTEMPTS
+    const maxAttempts = opts.maxAttempts ?? RIVER_MAX_ATTEMPTS
     const deliveries = await db.domainEventDelivery.findMany({
       where: {
-        consumer: CONSUMER,
+        consumer: RIVER_CONSUMER,
         processedAt: null,
         attempts: { lt: maxAttempts },
       },
@@ -112,6 +115,9 @@ export class RiverWorker {
         })
       }
     }
+    if (processed > 0 || deliveries.length === 0) {
+      this.lastSuccessfulBatchAt = new Date()
+    }
     return { selected: deliveries.length, processed, failed }
   }
 
@@ -129,7 +135,7 @@ export class RiverWorker {
   async replayFailures(scope: { entityType?: string; entityIds?: string[] } = {}) {
     return db.domainEventDelivery.updateMany({
       where: {
-        consumer: CONSUMER,
+        consumer: RIVER_CONSUMER,
         ...(scope.entityType || scope.entityIds?.length
           ? {
               event: {
@@ -157,7 +163,7 @@ export class RiverWorker {
       })
       await tx.domainEventDelivery.updateMany({
         where: {
-          consumer: CONSUMER,
+          consumer: RIVER_CONSUMER,
           event: {
             entityType: scope.entityType,
             ...(scope.entityIds?.length ? { entityId: { in: scope.entityIds } } : {}),
@@ -169,12 +175,60 @@ export class RiverWorker {
     return this.drain()
   }
 
+  async getHealth(): Promise<RiverWorkerHealth> {
+    const now = Date.now()
+    const [pending, failed, oldest] = await Promise.all([
+      db.domainEventDelivery.count({
+        where: {
+          consumer: RIVER_CONSUMER,
+          processedAt: null,
+          attempts: { lt: RIVER_MAX_ATTEMPTS },
+        },
+      }),
+      db.domainEventDelivery.count({
+        where: {
+          consumer: RIVER_CONSUMER,
+          processedAt: null,
+          attempts: { gte: RIVER_MAX_ATTEMPTS },
+        },
+      }),
+      db.domainEventDelivery.findFirst({
+        where: {
+          consumer: RIVER_CONSUMER,
+          processedAt: null,
+          attempts: { lt: RIVER_MAX_ATTEMPTS },
+        },
+        include: { event: { select: { occurredAt: true } } },
+        orderBy: { event: { occurredAt: 'asc' } },
+      }),
+    ])
+    return {
+      polling: this.stopPolling !== null,
+      lastSuccessfulBatchAt: this.lastSuccessfulBatchAt?.toISOString() ?? null,
+      pending,
+      failed,
+      oldestPendingAgeMs: oldest?.event.occurredAt
+        ? Math.max(0, now - oldest.event.occurredAt.getTime())
+        : null,
+    }
+  }
+
   startPolling(intervalMs = 1_000) {
+    if (this.stopPolling) return this.stopPolling
     const tick = async () => {
       if (this.running) return
       this.running = true
       try {
-        await this.runBatch()
+        const result = await this.runBatch()
+        if (result.processed > 0 || result.failed > 0) {
+          // eslint-disable-next-line no-console
+          console.info('[river-worker]', {
+            selected: result.selected,
+            processed: result.processed,
+            failed: result.failed,
+            lastSuccessfulBatchAt: this.lastSuccessfulBatchAt?.toISOString() ?? null,
+          })
+        }
       } finally {
         this.running = false
       }
@@ -182,7 +236,21 @@ export class RiverWorker {
     void tick()
     const timer = setInterval(() => void tick(), intervalMs)
     timer.unref()
-    return () => clearInterval(timer)
+    this.stopPolling = () => {
+      clearInterval(timer)
+      this.stopPolling = null
+    }
+    return this.stopPolling
+  }
+
+  /** Stop the poller and wait for any in-flight batch to finish. */
+  async stop() {
+    this.stopPolling?.()
+    this.stopPolling = null
+    const deadline = Date.now() + 5_000
+    while (this.running && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
   }
 
   private async processDelivery(deliveryId: string) {
@@ -193,8 +261,6 @@ export class RiverWorker {
       })
       if (!delivery || delivery.processedAt) return
 
-      // Serializes projection of one aggregate even if several worker
-      // processes claim adjacent deliveries concurrently.
       const aggregateKey = `${delivery.event.entityType}:${delivery.event.entityId}`
       await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', aggregateKey)
 
@@ -229,8 +295,6 @@ export class RiverWorker {
       select: { sourceEntityVersion: true },
     })
 
-    // Event IDs are unique in the outbox and producingEventId is unique in
-    // RiverItem; aggregate version is the stronger ordering guard.
     if (existing && existing.sourceEntityVersion >= event.entityVersion) return
 
     const visible =
@@ -238,6 +302,9 @@ export class RiverWorker {
       payload.moderationState !== 'REMOVED' &&
       payload.moderationState !== 'UNDER_REVIEW' &&
       PROJECTABLE_VISIBILITIES.has(payload.visibility)
+
+    // Chronological: always use source publishedAt. Never worker time or sortAt bumps.
+    const publishedAt = new Date(payload.publishedAt)
 
     const item = await tx.riverItem.upsert({
       where: { dedupeKey: `post:${event.entityId}` },
@@ -247,9 +314,9 @@ export class RiverWorker {
         sourceEntityVersion: event.entityVersion,
         creatorType: payload.creatorType ?? 'CAMPAIGN',
         creatorCampaignId: payload.campaignId ?? null,
-        publishedAt: new Date(payload.sortAt ?? payload.publishedAt),
+        publishedAt,
         visibility: payload.visibility,
-        renderKind: renderKind(payload.format),
+        renderKind: postRenderKind(payload.format),
         renderPayloadJson: {
           postFormat: payload.format,
           creatorDisplayName: payload.creatorDisplayName,
@@ -271,10 +338,9 @@ export class RiverWorker {
       },
       update: {
         sourceEntityVersion: event.entityVersion,
-        ...(payload.sortAt ? { publishedAt: new Date(payload.sortAt) } : {}),
         creatorCampaignId: payload.campaignId ?? null,
         visibility: payload.visibility,
-        renderKind: renderKind(payload.format),
+        renderKind: postRenderKind(payload.format),
         renderPayloadJson: {
           postFormat: payload.format,
           creatorDisplayName: payload.creatorDisplayName,
@@ -326,6 +392,7 @@ export class RiverWorker {
         },
       })
     }
+    // Chronological: publishedAt set on create only (source time). Updates refresh payload, not order.
     const item = await tx.riverItem.upsert({
       where: { dedupeKey: payload.dedupeKey },
       create: {

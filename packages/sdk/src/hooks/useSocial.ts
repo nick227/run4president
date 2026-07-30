@@ -30,12 +30,12 @@ export function useCreateComment(subjectId: string) {
   })
 }
 
-export function useReactions(subjectId: string) {
+export function useReactions(subjectId: string, subjectType = 'POST') {
   return useQuery({
-    queryKey: ['reactions', 'POST', subjectId],
+    queryKey: ['reactions', subjectType, subjectId],
     queryFn: async () => {
       const { data, error, response } = await getApiClient().GET('/reactions', {
-        params: { query: { subjectType: 'POST', subjectId } },
+        params: { query: { subjectType, subjectId } },
       })
       if (error) throwApiError(response.status, error)
       return data!
@@ -44,17 +44,31 @@ export function useReactions(subjectId: string) {
   })
 }
 
-export function useCreateReaction(subjectId: string) {
+export function useCreateReaction(subjectId: string, subjectType = 'POST') {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (kind: string) => {
       const { data, error, response } = await getApiClient().POST('/reactions', {
-        body: { subjectType: 'POST', subjectId, kind },
+        body: { subjectType, subjectId, kind },
       })
       if (error) throwApiError(response.status, error)
       return data!
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['reactions', 'POST', subjectId] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['reactions', subjectType, subjectId] }),
+  })
+}
+
+export function useDeleteReaction(subjectId: string, subjectType = 'POST') {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (reactionId: string) => {
+      const { data, error, response } = await getApiClient().DELETE('/reactions/{reactionId}', {
+        params: { path: { reactionId } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['reactions', subjectType, subjectId] }),
   })
 }
 

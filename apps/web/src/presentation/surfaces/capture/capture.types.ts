@@ -35,7 +35,7 @@ export type CaptureConfig = {
   countdownSeconds?: number
 }
 
-export type CaptureLayout = 'embedded' | 'fullscreen'
+export type CaptureLayout = 'embedded' | 'modal' | 'fullscreen'
 
 export type CaptureSurfaceProps = {
   config: CaptureConfig

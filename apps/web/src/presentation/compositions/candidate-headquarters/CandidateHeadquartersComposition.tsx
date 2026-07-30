@@ -1,4 +1,4 @@
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { RecordSurface } from '@/presentation/surfaces/record/RecordSurface'
 import { buildCandidateRecordConfig } from '@/presentation/entity-configs/candidate/candidate.record'
 import {
@@ -13,10 +13,13 @@ import { canReceiveVotes } from '@/domain/entities/candidate/candidate.permissio
 import { VoteControl } from '@/presentation/capabilities/vote-control/VoteControl'
 import { ProfilePostFeed } from '@/presentation/capabilities/profile-posts/ProfilePostFeed'
 import { CandidatePollAnswers } from '@/presentation/capabilities/candidate-poll-answers/CandidatePollAnswers'
+import { CandidateCreatedPolls } from '@/presentation/capabilities/candidate-activity/CandidateCreatedPolls'
+import { CandidateDebates } from '@/presentation/capabilities/candidate-activity/CandidateDebates'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 
 export function CandidateHeadquartersComposition() {
   const { handle } = useParams<{ handle: string }>()
+  const location = useLocation()
   const campaign = useCandidateByHandleQuery(handle ?? '')
   const me = useCurrentUserQuery()
 
@@ -76,16 +79,43 @@ export function CandidateHeadquartersComposition() {
               {candidate.status === 'DRAFT' ? 'Continue launch' : 'Edit profile'}
             </ActionLink>
           ) : undefined,
+        introVideoAction:
+          caps?.isOwner ? (
+            <ActionLink
+              to="/compose?mode=video&to=profile"
+              state={{
+                captureReturnTo: `${location.pathname}${location.search}${location.hash}`,
+              }}
+              variant={candidate.introVideoMediaUrl ? 'outline' : 'default'}
+            >
+              {candidate.introVideoMediaUrl ? 'Change intro video' : 'Record intro video'}
+            </ActionLink>
+          ) : undefined,
         extraSections: [
-          {
-            id: 'poll-answers',
-            title: 'Poll answers',
-            content: <CandidatePollAnswers campaignId={candidate.id} />,
-          },
           {
             id: 'posts',
             title: undefined,
             content: <ProfilePostFeed campaignId={candidate.id} isOwner={caps?.isOwner} />,
+          },
+          {
+            id: 'polls-participated',
+            title: 'Polls',
+            content: <CandidatePollAnswers campaignId={candidate.id} />,
+          },
+          {
+            id: 'polls-created',
+            title: 'My Polls',
+            content: <CandidateCreatedPolls campaignId={candidate.id} />,
+          },
+          {
+            id: 'debates-participated',
+            title: 'Debates',
+            content: <CandidateDebates campaignId={candidate.id} relationship="participated" />,
+          },
+          {
+            id: 'debates-created',
+            title: 'My Debates',
+            content: <CandidateDebates campaignId={candidate.id} relationship="created" />,
           },
         ],
       })

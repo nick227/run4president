@@ -18,7 +18,13 @@ const TYPE_POLICY: Record<string, { contentTypes: Set<string>; maxBytes: number 
     maxBytes: 15 * 1024 * 1024,
   },
   FILE: {
-    contentTypes: new Set(['application/pdf', 'text/plain']),
+    contentTypes: new Set([
+      'application/pdf',
+      'text/plain',
+      'text/csv',
+      'text/markdown',
+      'application/json',
+    ]),
     maxBytes: 10 * 1024 * 1024,
   },
 }
@@ -80,7 +86,7 @@ function assertContentSignature(kind: string, contentType: string, content: Buff
                       ? matchesAscii(content, 0, 'OggS')
                       : contentType === 'application/pdf'
                         ? matchesAscii(content, 0, '%PDF')
-                        : contentType === 'text/plain'
+                        : ['text/plain', 'text/csv', 'text/markdown', 'application/json'].includes(contentType)
                           ? !content.includes(0)
                           : false
   if (!valid) throw new Error(`Content bytes do not match ${kind} type ${contentType}`)
@@ -217,6 +223,7 @@ export class MediaService {
     return {
       content: Buffer.from(object.contentBytes),
       contentType: object.media.contentType ?? 'application/octet-stream',
+      originalFilename: object.media.originalFilename,
       checksum: object.checksumSha256,
     }
   }

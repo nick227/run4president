@@ -1,4 +1,11 @@
-import { DebateService, debateEvents, bufferReaction, debatePresence } from '../services/DebateService'
+import {
+  DebateService,
+  debateEvents,
+  bufferReaction,
+  debatePresence,
+  incrementDebateViewers,
+  decrementDebateViewers,
+} from '../services/DebateService'
 
 const debateService = new DebateService()
 
@@ -8,8 +15,16 @@ function requireCampaignId(request: any) {
   return campaignId
 }
 
+// Shared shape for the service-level access checks below. On the
+// security:[] debate read routes, request.user comes from softAuth's
+// best-effort auth and may be entirely absent for a guest; on the
+// bearerAuth-required challenge routes it's always populated.
+function viewerFrom(request: any) {
+  return { campaignId: request.user?.campaign?.id, role: request.user?.role }
+}
+
 export async function listDebateChallenges(request: any, reply: any) {
-  const result = await debateService.listChallenges(request.query)
+  const result = await debateService.listChallenges(request.query, viewerFrom(request))
   return reply.send(result)
 }
 
@@ -23,7 +38,7 @@ export async function createDebateChallenge(request: any, reply: any) {
 }
 
 export async function getDebateChallenge(request: any, reply: any) {
-  const challenge = await debateService.getChallenge(request.params.challengeId)
+  const challenge = await debateService.getChallenge(request.params.challengeId, viewerFrom(request))
   return reply.send({ data: challenge })
 }
 
@@ -38,12 +53,12 @@ export async function respondToDebateChallenge(request: any, reply: any) {
 }
 
 export async function listDebates(request: any, reply: any) {
-  const result = await debateService.listDebates(request.query)
+  const result = await debateService.listDebates(request.query, viewerFrom(request))
   return reply.send(result)
 }
 
 export async function getDebate(request: any, reply: any) {
-  const debate = await debateService.getDebate(request.params.debateId)
+  const debate = await debateService.getDebate(request.params.debateId, viewerFrom(request))
   return reply.send({ data: debate })
 }
 
@@ -76,7 +91,7 @@ export async function cancelDebate(request: any, reply: any) {
 }
 
 export async function getDebateTranscript(request: any, reply: any) {
-  const result = await debateService.getTranscript(request.params.debateId, request.query)
+  const result = await debateService.getTranscript(request.params.debateId, request.query, viewerFrom(request))
   return reply.send(result)
 }
 
@@ -106,11 +121,17 @@ export async function getDebateEvents(request: any, reply: any) {
   const currentPresence = Array.from(debatePresence.get(debateId) ?? [])
   reply.raw.write(`data: ${JSON.stringify({ type: 'presence_state', data: currentPresence })}\n\n`)
 
+  // Every connection is one viewer — sent directly to this client before its
+  // status listener is registered below, so it isn't double-counted from
+  // its own broadcast; subsequent joins/leaves arrive through that listener.
+  const viewerCount = incrementDebateViewers(debateId)
+  reply.raw.write(`data: ${JSON.stringify({ type: 'viewer_count', count: viewerCount })}\n\n`)
+
   const campaignId = request.user?.campaign?.id
   let isParticipant = false
   if (campaignId) {
     try {
-      const debate = await debateService.getDebate(debateId)
+      const debate = await debateService.getDebate(debateId, viewerFrom(request))
       isParticipant = debate.participants.some((p: any) => p.campaignId === campaignId && p.status === 'CONFIRMED')
       if (isParticipant) {
         let presenceSet = debatePresence.get(debateId)
@@ -150,6 +171,7 @@ export async function getDebateEvents(request: any, reply: any) {
         }
         debateEvents.emit(`status:${debateId}`, { type: 'presence', campaignId, status: 'offline' })
       }
+      decrementDebateViewers(debateId)
       resolve()
     })
   })
@@ -206,7 +228,7 @@ export async function castDebateAudienceVote(request: any, reply: any) {
 }
 
 export async function getDebateResults(request: any, reply: any) {
-  const res = await debateService.getResults(request.params.debateId)
+  const res = await debateService.getResults(request.params.debateId, viewerFrom(request))
   return reply.send(res)
 }
 

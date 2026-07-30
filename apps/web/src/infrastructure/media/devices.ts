@@ -20,14 +20,17 @@ export async function openCameraStream(opts: {
   videoDeviceId?: string
   audioDeviceId?: string
   facingMode?: 'user' | 'environment'
+  includeAudio?: boolean
 }): Promise<MediaStream> {
   const video: MediaTrackConstraints = opts.videoDeviceId
     ? { deviceId: { exact: opts.videoDeviceId }, width: { ideal: 1080 }, height: { ideal: 1920 } }
     : { facingMode: opts.facingMode ?? 'user', width: { ideal: 1080 }, height: { ideal: 1920 } }
 
-  const audio: MediaTrackConstraints | boolean = opts.audioDeviceId
-    ? { deviceId: { exact: opts.audioDeviceId }, echoCancellation: true, noiseSuppression: true }
-    : true
+  const audio: MediaTrackConstraints | boolean = opts.includeAudio === false
+    ? false
+    : opts.audioDeviceId
+      ? { deviceId: { exact: opts.audioDeviceId }, echoCancellation: true, noiseSuppression: true }
+      : true
 
   return navigator.mediaDevices.getUserMedia({ video, audio })
 }

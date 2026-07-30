@@ -103,6 +103,11 @@ model Debate {
   currentRound    Int             @default(1)
   roundEndsAt     DateTime?
   activeSpeakerId String?
+  // Durable running total per reaction kind (e.g. {"CLAP": 12}). The SSE
+  // broadcast in DebateService.bufferReaction is a 1s-batched delta stream
+  // for live animation, not a source of truth — a viewer who wasn't
+  // connected yet needs this snapshot instead of starting from zero.
+  reactionCountsJson Json?
   status          DebateStatus    @default(SCHEDULED)
   visibility      Visibility      @default(PUBLIC)
   moderationState ModerationState @default(CLEAN)

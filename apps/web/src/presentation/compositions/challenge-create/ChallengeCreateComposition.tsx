@@ -130,7 +130,7 @@ export function ChallengeCreateComposition() {
               Remove
             </Button>
           ) : (
-            <p className="text-xs text-muted-foreground">Optional — shown on debate cards</p>
+            <p className="text-xs text-muted-foreground">Optional</p>
           )}
         </div>
       </section>

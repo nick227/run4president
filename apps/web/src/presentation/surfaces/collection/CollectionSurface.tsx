@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { List } from 'lucide-react'
 import { CollectionItem } from './CollectionItem'
 import type { CollectionSurfaceProps } from './collection.types'
@@ -13,6 +14,7 @@ export function CollectionSurface<T>({
   hasMore,
   onLoadMore,
   errorMessage,
+  interlude,
 }: CollectionSurfaceProps<T>) {
   if (isLoading) {
     return (
@@ -47,14 +49,25 @@ export function CollectionSurface<T>({
       ) : null}
 
       {items.length === 0 ? (
-        <EmptyState icon={List} title={config.emptyTitle} description={config.emptyDescription} />
+        <>
+          {interlude?.content}
+          <EmptyState icon={List} title={config.emptyTitle} description={config.emptyDescription} />
+        </>
       ) : (
         <div>
-          {items.map((item, index) => (
-            <CollectionItem key={config.getItemKey(item)}>
-              {config.renderItem({ item, index })}
-            </CollectionItem>
-          ))}
+          {items.map((item, index) => {
+            const interludeIndex = interlude
+              ? Math.min(interlude.afterIndex ?? 2, items.length - 1)
+              : -1
+            return (
+              <Fragment key={config.getItemKey(item)}>
+                <CollectionItem variant={config.variant}>
+                  {config.renderItem({ item, index })}
+                </CollectionItem>
+                {index === interludeIndex ? interlude?.content : null}
+              </Fragment>
+            )
+          })}
         </div>
       )}
 

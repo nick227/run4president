@@ -3,6 +3,7 @@ import type { RecordConfig } from '@/presentation/surfaces/record/record.types'
 import type { Post } from '@/domain/entities/post/post.model'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { Avatar } from '@/presentation/ui/layout/Avatar'
+import { resolveMediaUrl } from '@/infrastructure/media/urls'
 import { Badge } from '@/presentation/ui/layout/Badge'
 import { PostMediaViewer } from '@/presentation/capabilities/posts/PostMediaViewer'
 
@@ -18,7 +19,11 @@ export function buildPostRecordConfig(
       <header className="space-y-4">
         {!isPage ? (
           <div className="flex items-center gap-3">
-            <Avatar src={post.author.avatarUrl} name={post.author.displayName} size="md" />
+            <Avatar
+              src={post.author.avatarUrl ? resolveMediaUrl(post.author.avatarUrl) : null}
+              name={post.author.displayName}
+              size="md"
+            />
             <div className="min-w-0 flex-1">
               {post.campaignId ? (
                 <ActionLink to={`/campaigns/${post.campaignId}`} variant="ghost" className="h-auto p-0">

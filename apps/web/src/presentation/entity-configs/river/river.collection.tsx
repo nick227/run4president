@@ -1,20 +1,23 @@
-import { Landmark, Image as ImageIcon, Clapperboard } from 'lucide-react'
+import { Landmark, Image as ImageIcon, Clapperboard, Globe2 } from 'lucide-react'
 import type { CollectionConfig } from '@/presentation/surfaces/collection/collection.types'
 import type { RiverItem } from '@/domain/entities/river-item/river-item.model'
+import { RIVER_RENDER_KIND } from '@/domain/entities/river-item/river-item.kinds'
 import {
   riverCreatorHref,
   riverItemHref,
   riverItemTypeLabel,
   riverPartyHref,
 } from '@/domain/entities/river-item/river-item.links'
+import { formatRelativeTime } from '@/lib/formatRelativeTime'
 import { Avatar } from '@/presentation/ui/layout/Avatar'
 import { Badge } from '@/presentation/ui/layout/Badge'
 import { Link } from 'react-router-dom'
-import { ComposeLink } from '@/presentation/capabilities/posts/LocalPostCard'
 import { NounLink } from '@/presentation/ui/navigation/NounLink'
 import { resolveMediaUrl } from '@/infrastructure/media/urls'
 import { InlinePollCard } from '@/presentation/capabilities/polls/InlinePollCard'
+import { PollResultsSummary } from '@/presentation/capabilities/polls/PollResultsSummary'
 import { RiverLifecycleMeta } from '@/presentation/capabilities/river/RiverLifecycleMeta'
+import { RiverEngagement } from '@/presentation/capabilities/river/RiverEngagement'
 
 function payloadText(payload: Record<string, unknown>, key: string): string | null {
   const value = payload[key]
@@ -38,10 +41,10 @@ function payloadParticipants(payload: Record<string, unknown>): ParticipantRef[]
 function MediaThumb({ url, kind }: { url: string; kind?: string | null }) {
   if (kind === 'video') {
     return (
-      <div className="relative mt-2 overflow-hidden rounded-md bg-muted">
+      <div className="relative overflow-hidden rounded-md bg-muted">
         <video
           src={resolveMediaUrl(url)}
-          className="max-h-64 w-full object-cover"
+          className="max-h-80 w-full object-cover"
           controls
           playsInline
           preload="metadata"
@@ -58,7 +61,7 @@ function MediaThumb({ url, kind }: { url: string; kind?: string | null }) {
     <img
       src={resolveMediaUrl(url)}
       alt=""
-      className="mt-2 max-h-64 w-full rounded-md object-cover"
+      className="max-h-80 w-full rounded-md object-cover"
     />
   )
 }
@@ -81,7 +84,11 @@ function CreatorBlock({ item }: { item: RiverItem }) {
       <Landmark size={18} className="text-muted-foreground" aria-hidden="true" />
     </div>
   ) : (
-    <Avatar src={avatarUrl} name={creator ?? undefined} size="md" />
+    <Avatar
+      src={avatarUrl ? resolveMediaUrl(avatarUrl) : null}
+      name={creator ?? undefined}
+      size="md"
+    />
   )
 
   return (
@@ -93,19 +100,25 @@ function CreatorBlock({ item }: { item: RiverItem }) {
       ) : (
         avatar
       )}
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 flex-1">
         {creator ? (
           nameHref ? (
-            <NounLink to={nameHref} className="text-sm">
+            <NounLink to={nameHref} className="text-sm font-semibold text-foreground">
               {creator}
             </NounLink>
           ) : (
             <p className="text-sm font-medium text-foreground">{creator}</p>
           )
         ) : null}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <span>{riverItemTypeLabel(item)}</span>
+          <span aria-hidden="true">·</span>
+          <time dateTime={item.publishedAt} title={new Date(item.publishedAt).toLocaleString()}>
+            {formatRelativeTime(item.publishedAt)}
+          </time>
+          <span aria-hidden="true">·</span>
+          <Globe2 size={12} aria-label="Public" />
           {isSystem ? <Badge tone="muted">System</Badge> : null}
-          <span className="micro">{riverItemTypeLabel(item)}</span>
         </div>
       </div>
     </div>
@@ -115,10 +128,7 @@ function CreatorBlock({ item }: { item: RiverItem }) {
 export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
   return {
     variant: 'river',
-    title: 'River',
-    description: 'Campaign updates from across the network.',
-    headerAction: <ComposeLink to="river" />,
-    emptyTitle: 'The River is quiet',
+    emptyTitle: 'Your home feed is quiet',
     emptyDescription: 'Items appear here once the projection worker publishes them.',
     getItemKey: (item) => item.id,
     renderItem: ({ item }) => {
@@ -129,6 +139,7 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
       const excerpt = payloadText(item.renderPayload, 'excerpt')
       const mediaUrl = payloadText(item.renderPayload, 'mediaThumbnailUrl')
         ?? payloadText(item.renderPayload, 'mediaUrl')
+        ?? payloadText(item.renderPayload, 'thumbnailUrl')
       const mediaKind = payloadText(item.renderPayload, 'mediaKind')
       const href = riverItemHref(item)
       const showExcerpt = excerpt && excerpt !== title
@@ -138,17 +149,18 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
       const categoryName = payloadText(item.renderPayload, 'categoryName')
 
       return (
-        <article className="flex flex-col gap-3 py-1">
-          <CreatorBlock item={item} />
+        <article className="overflow-hidden py-6">
+          <div className="pb-4">
+            <CreatorBlock item={item} />
 
-          <div className="space-y-2 pl-0 sm:pl-14">
+            <div className="mt-4 space-y-3">
             {categoryName ? <Badge tone="muted">{categoryName}</Badge> : null}
-            <NounLink to={href} className="block text-base leading-snug">
+            <NounLink to={href} className="block text-base font-semibold leading-snug text-foreground">
               {title}
             </NounLink>
 
             {showExcerpt ? (
-              <p className="text-sm text-muted-foreground line-clamp-3">{excerpt}</p>
+              <p className="text-sm leading-6 text-foreground/80 line-clamp-3">{excerpt}</p>
             ) : null}
 
             {participants.length > 0 ? (
@@ -173,18 +185,28 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
               </p>
             ) : null}
 
-            <RiverLifecycleMeta item={item} />
-
-            {mediaUrl ? (
-              <MediaThumb url={mediaUrl} kind={mediaKind} />
-            ) : item.renderKind.includes('image') || item.renderKind.includes('video') ? (
-              <div className="flex h-24 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                <ImageIcon size={20} aria-hidden="true" />
-              </div>
-            ) : null}
-
-            {item.sourceEntityType === 'Poll' ? <InlinePollCard item={item} /> : null}
+              <RiverLifecycleMeta item={item} />
+            </div>
           </div>
+
+          {mediaUrl ? (
+            <MediaThumb url={mediaUrl} kind={mediaKind} />
+          ) : item.renderKind === RIVER_RENDER_KIND.postStory
+            || item.renderKind.includes('image')
+            || item.renderKind.includes('video') ? (
+            <div className="flex h-40 items-center justify-center rounded-md bg-muted text-muted-foreground">
+              <ImageIcon size={20} aria-hidden="true" />
+            </div>
+          ) : null}
+
+          {item.sourceEntityType === 'Poll' ? (
+            <div className="space-y-3 pb-1 pt-1">
+              <PollResultsSummary item={item} />
+              <InlinePollCard item={item} />
+            </div>
+          ) : null}
+
+          <RiverEngagement item={item} />
         </article>
       )
     },

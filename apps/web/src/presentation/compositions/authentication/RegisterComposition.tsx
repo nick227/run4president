@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { FormSurface } from '@/presentation/surfaces/form/FormSurface'
 import { buildRegisterFormConfig } from '@/presentation/entity-configs/user/user.form'
 import { useRegisterCommand } from '@/application/commands/auth.commands'
-import { AuthShell } from './AuthShell'
+import { AuthenticationPanel } from './AuthenticationPanel'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { toast } from 'sonner'
 import { ApiError } from '@project/sdk'
@@ -12,7 +12,7 @@ export function RegisterComposition() {
   const register = useRegisterCommand()
 
   return (
-    <AuthShell>
+    <AuthenticationPanel>
       <FormSurface
         config={buildRegisterFormConfig()}
         isLoading={register.isPending}
@@ -32,6 +32,6 @@ export function RegisterComposition() {
           </div>
         }
       />
-    </AuthShell>
+    </AuthenticationPanel>
   )
 }

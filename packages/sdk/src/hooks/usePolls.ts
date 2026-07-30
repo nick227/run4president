@@ -48,7 +48,7 @@ export function useCreatePoll() {
         config?: { maxSelections?: number }
         newQuestion?: {
           wording: string
-          answerType: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'RATING'
+          answerType: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'RATING' | 'LONG_TEXT'
           options?: Array<{ value?: string; label?: string; imageMediaId?: string }>
           ratingMax?: 5 | 10
         }
@@ -129,6 +129,21 @@ export function useMyPollResponse(pollId: string) {
   })
 }
 
+export function usePollResults(pollId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['poll', pollId, 'results'],
+    queryFn: async () => {
+      const { data, error, response } = await getApiClient().GET('/polls/{pollId}/results', {
+        params: { path: { pollId } },
+      })
+      if (error) throwApiError(response.status, error)
+      return data!
+    },
+    enabled: Boolean(pollId) && enabled,
+    retry: false,
+  })
+}
+
 export function useStartPollResponse(pollId: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -165,6 +180,7 @@ export function useSubmitPollAnswer(pollId: string, responseId: string) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['poll-response', pollId, 'me'] })
+      queryClient.invalidateQueries({ queryKey: ['campaign'] })
     },
   })
 }
@@ -183,6 +199,7 @@ export function useCompletePollResponse(pollId: string, responseId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['poll-response', pollId, 'me'] })
       queryClient.invalidateQueries({ queryKey: ['poll', pollId] })
+      queryClient.invalidateQueries({ queryKey: ['campaign'] })
     },
   })
 }

@@ -1,6 +1,7 @@
 import { CaptureSurface } from '@/presentation/surfaces/capture/CaptureSurface'
 import { CircularTimerButton } from '@/presentation/capabilities/video-capture/CircularTimerButton'
 import type { useVideoCaptureSession } from '@/presentation/capabilities/video-capture/useVideoCaptureSession'
+import type { CaptureLayout } from '@/presentation/surfaces/capture/capture.types'
 import { Button } from '@/presentation/ui/forms/Button'
 import { cn } from '@/presentation/ui/cn'
 
@@ -9,10 +10,11 @@ type Session = ReturnType<typeof useVideoCaptureSession>
 type VideoCapturePanelProps = {
   session: Session
   enabled: boolean
+  layout?: CaptureLayout
 }
 
 /** Camera stage + record button; only the current phase’s actions below. */
-export function VideoCapturePanel({ session, enabled }: VideoCapturePanelProps) {
+export function VideoCapturePanel({ session, enabled, layout = 'embedded' }: VideoCapturePanelProps) {
   const inPreview =
     session.phase === 'review' || session.phase === 'composing' || session.phase === 'publishing'
 
@@ -36,7 +38,7 @@ export function VideoCapturePanel({ session, enabled }: VideoCapturePanelProps) 
   return (
     <div className="space-y-3">
       <CaptureSurface
-        layout="embedded"
+        layout={layout}
         config={{ kind: 'video', title: 'Camera', maxDurationSeconds: session.maxDurationSeconds }}
         phase={session.phase}
         progress={session.progress}
@@ -97,13 +99,19 @@ export function VideoCapturePanel({ session, enabled }: VideoCapturePanelProps) 
         </p>
         <div className="flex gap-2">
           {!inPreview && session.phase !== 'recording' && session.phase !== 'paused' ? (
-            <Button type="button" variant="ghost" size="sm" onClick={() => void session.flipCamera()}>
+            <Button type="button" variant="outline" className='text-white' size="sm" onClick={() => void session.flipCamera()}>
               Flip
             </Button>
           ) : null}
           {(session.phase === 'recording' || session.phase === 'paused') && (
-            <Button type="button" variant="outline" size="sm" onClick={() => session.finishRecording()}>
-              Done
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="border-white bg-white text-black hover:bg-white/90 hover:text-black"
+              onClick={() => session.finishRecording()}
+            >
+              Preview
             </Button>
           )}
           {inPreview ? (

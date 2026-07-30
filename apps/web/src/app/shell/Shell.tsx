@@ -12,21 +12,22 @@ export function Shell() {
   const logout = useLogoutCommand()
   const navigate = useNavigate()
   const me = useCurrentUserQuery()
+  const isAuthenticated = Boolean(me.data?.data)
   const campaignHandle = me.data?.data?.campaignHandle
-  const unread = useUnreadNotificationCount()
+  const unread = useUnreadNotificationCount({ enabled: isAuthenticated })
   const unreadCount = unread.data?.data?.count ?? 0
 
   const navItems: NavItem[] = [
-    { to: '/', label: 'River', icon: Home, end: true },
+    { to: '/', label: 'Home', icon: Home, end: true },
     { to: '/stories', label: 'Stories', icon: BookOpen },
     { to: '/campaigns', label: 'Candidates', icon: Users, end: true },
     { to: '/elections', label: 'Elections', icon: Landmark },
     { to: '/polls', label: 'Polls', icon: ClipboardList },
     { to: '/debates', label: 'Debates', icon: MessageSquare },
-    { to: '/inbox', label: 'Inbox', icon: Bell, badge: unreadCount },
+    ...(isAuthenticated ? [{ to: '/inbox', label: 'Inbox', icon: Bell, badge: unreadCount }] : []),
     {
-      to: campaignHandle ? `/${campaignHandle}` : '/onboarding',
-      label: 'Profile',
+      to: isAuthenticated ? (campaignHandle ? `/${campaignHandle}` : '/onboarding') : '/login',
+      label: isAuthenticated ? 'Profile' : 'Sign in',
       icon: UserRound,
       end: true,
     },
@@ -77,15 +78,17 @@ export function Shell() {
             </NavLink>
           ))}
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          className="w-full justify-start gap-3 px-3"
-          onClick={handleLogout}
-        >
-          <LogOut size={18} />
-          Log out
-        </Button>
+        {isAuthenticated ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full justify-start gap-3 px-3"
+            onClick={handleLogout}
+          >
+            <LogOut size={18} />
+            Log out
+          </Button>
+        ) : null}
       </aside>
 
       <main id="main-content" tabIndex={-1} className="md:ml-56 pb-24 md:pb-0 min-h-screen outline-none">

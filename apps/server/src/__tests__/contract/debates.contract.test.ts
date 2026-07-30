@@ -45,7 +45,7 @@ describe('createDebateChallenge', () => {
       method: 'POST',
       url: '/debate-challenges',
       headers: asAuth(testUserId),
-      payload: {"inviteeCampaignIds":["test-value"],"title":"x","durationMinutes":5,"thumbnailMediaId":"test-value"},
+      payload: {"inviteeCampaignIds":["test-value"],"title":"x","durationMinutes":5},
       
     })
     expect(res.statusCode).toBe(201)

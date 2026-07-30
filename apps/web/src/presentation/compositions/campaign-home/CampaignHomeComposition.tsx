@@ -10,17 +10,23 @@ import {
   useUploadMediaCommand,
 } from '@/application/commands/media.commands'
 import type { LaunchCampaignFormInput } from '@/domain/entities/candidate/candidate.schema'
-import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import {
   PoliticalDirectionStep,
   type PoliticalDirectionStepHandle,
 } from '@/presentation/capabilities/political-direction-step/PoliticalDirectionStep'
+import { PartyAffiliationPicker } from '@/presentation/capabilities/party-affiliation/PartyAffiliationPicker'
 import {
   imageDimensions,
   PortraitUploadField,
 } from '@/presentation/capabilities/portrait-upload/PortraitUploadField'
+import {
+  CameraCaptureModal,
+  type CameraCaptureResult,
+} from '@/presentation/capabilities/camera-capture/CameraCaptureModal'
 import { ApiError, getApiClient, throwApiError } from '@project/sdk'
 import { toast } from 'sonner'
+import { resolveMediaUrl } from '@/infrastructure/media/urls'
+import { Button } from '@/presentation/ui/forms/Button'
 
 export function CampaignHomeComposition() {
   const navigate = useNavigate()
@@ -38,10 +44,18 @@ export function CampaignHomeComposition() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [portraitFile, setPortraitFile] = useState<File | null>(null)
   const [clearPortrait, setClearPortrait] = useState(false)
+  const [partyId, setPartyId] = useState<string | null>(null)
+  const [partyHydrated, setPartyHydrated] = useState(false)
+  const [introModalOpen, setIntroModalOpen] = useState(false)
+  const [capturedIntroVideo, setCapturedIntroVideo] = useState<{
+    mediaId: string
+    previewUrl: string
+  } | null>(null)
 
   const draftId = campaignId ?? existing.data?.data?.id ?? null
   const draftVersion = existing.data?.data?.version ?? 1
   const existingPortraitUrl = existing.data?.data?.portraitMediaUrl ?? null
+  const existingIntroVideoUrl = existing.data?.data?.introVideoMediaUrl ?? null
   const isProfileEdit = location.pathname === '/settings/profile'
   const isPublished = Boolean(existing.data?.data && existing.data.data.status !== 'DRAFT')
 
@@ -56,6 +70,82 @@ export function CampaignHomeComposition() {
     })
     setHydrated(true)
   }, [existing.data?.data, hydrated])
+
+  useEffect(() => {
+    if (partyHydrated || !existing.data?.data) return
+    setPartyId(existing.data.data.currentPartyId ?? null)
+    setPartyHydrated(true)
+  }, [existing.data?.data, partyHydrated])
+
+  useEffect(() => {
+    return () => {
+      if (capturedIntroVideo?.previewUrl) {
+        URL.revokeObjectURL(capturedIntroVideo.previewUrl)
+      }
+    }
+  }, [capturedIntroVideo?.previewUrl])
+
+  async function captureIntroVideo(result: CameraCaptureResult) {
+    if (result.kind !== 'video') return
+    const previewUrl = URL.createObjectURL(result.blob)
+    let uploadedMediaId: string | null = null
+
+    try {
+      const uploaded = await uploadMedia.mutateAsync({
+        kind: 'VIDEO',
+        filename: result.filename,
+        blob: result.blob,
+        ...(result.durationSeconds
+          ? { durationSeconds: result.durationSeconds }
+          : {}),
+      })
+      uploadedMediaId = uploaded.data?.id ?? null
+      if (!uploadedMediaId) throw new Error('Video upload did not complete')
+
+      if (draftId && existing.data?.data) {
+        const { data: updated, error, response } = await getApiClient().PATCH(
+          '/campaigns/{campaignId}',
+          {
+            params: { path: { campaignId: draftId } },
+            body: {
+              version: existing.data.data.version,
+              introVideoMediaId: uploadedMediaId,
+            },
+          },
+        )
+        if (error) throwApiError(response.status, error)
+        if (updated) {
+          queryClient.setQueryData(['campaign', draftId], updated)
+          if (updated.data?.handle) {
+            queryClient.setQueryData(
+              ['campaign', 'handle', updated.data.handle.toLowerCase()],
+              updated,
+            )
+          }
+        }
+      }
+
+      const previousMediaId = capturedIntroVideo?.mediaId
+      setCapturedIntroVideo({ mediaId: uploadedMediaId, previewUrl })
+      if (previousMediaId && previousMediaId !== uploadedMediaId) {
+        await removeMedia.mutateAsync(previousMediaId).catch(() => undefined)
+      }
+      toast.success(draftId ? 'Intro video updated' : 'Intro video ready')
+    } catch (error) {
+      URL.revokeObjectURL(previewUrl)
+      if (uploadedMediaId) {
+        await removeMedia.mutateAsync(uploadedMediaId).catch(() => undefined)
+      }
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : error instanceof Error
+            ? error.message
+            : 'Could not save intro video',
+      )
+      throw error
+    }
+  }
 
   const config = {
     ...buildLaunchCampaignFormConfig(),
@@ -77,7 +167,7 @@ export function CampaignHomeComposition() {
     const client = getApiClient()
     let uploadedPortraitId: string | null = null
     try {
-      if (isProfileEdit) await politicalDirectionRef.current?.save()
+      await politicalDirectionRef.current?.save()
 
       let id = draftId
       let version = draftVersion
@@ -121,11 +211,15 @@ export function CampaignHomeComposition() {
             location: data.location || undefined,
             slogan: data.slogan || undefined,
             statement: data.statement || undefined,
+            currentPartyId: partyId,
             ...(uploadedPortraitId
               ? { portraitMediaId: uploadedPortraitId }
               : clearPortrait
                 ? { portraitMediaId: null }
                 : {}),
+            ...(capturedIntroVideo
+              ? { introVideoMediaId: capturedIntroVideo.mediaId }
+              : {}),
           },
         },
       )
@@ -148,7 +242,15 @@ export function CampaignHomeComposition() {
       navigate(handle ? `/${handle}` : `/campaigns/${id}`)
     } catch (err) {
       if (uploadedPortraitId) await removeMedia.mutateAsync(uploadedPortraitId).catch(() => undefined)
-      toast.error(err instanceof ApiError ? err.message : 'Could not create campaign')
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : isProfileEdit
+              ? 'Could not save profile'
+              : 'Could not create campaign',
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -187,18 +289,49 @@ export function CampaignHomeComposition() {
               setClearPortrait(true)
             }}
           />
-          <section className="space-y-3">
-            <h2 className="text-sm font-medium">Political direction</h2>
-            <PoliticalDirectionStep ref={politicalDirectionRef} deferred={isProfileEdit} />
-          </section>
           <section className="space-y-3 rounded-lg border p-4">
             <h2 className="text-sm font-medium">Intro video</h2>
-            <p className="text-sm text-muted-foreground">
-              Optional — you can record a short intro later from your profile.
-            </p>
-            <ActionLink to="/compose?mode=video&to=profile" variant="outline" className="primary-action">
-              Record intro video
-            </ActionLink>
+            {capturedIntroVideo?.previewUrl || existingIntroVideoUrl ? (
+              <video
+                src={
+                  capturedIntroVideo?.previewUrl ??
+                  resolveMediaUrl(existingIntroVideoUrl!)
+                }
+                aria-label="Current campaign introduction"
+                controls
+                playsInline
+                preload="metadata"
+                className="max-h-80 w-full rounded-lg bg-black"
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Optional — record a short introduction for your public profile.
+              </p>
+            )}
+            <Button
+              type="button"
+              onClick={() => setIntroModalOpen(true)}
+              variant="outline"
+              className="primary-action"
+            >
+              {capturedIntroVideo || existingIntroVideoUrl
+                ? 'Change intro video'
+                : 'Record intro video'}
+            </Button>
+            <CameraCaptureModal
+              open={introModalOpen}
+              mode="video"
+              onClose={() => setIntroModalOpen(false)}
+              onCapture={captureIntroVideo}
+            />
+          </section>
+          <section className="space-y-3">
+            <h2 className="text-sm font-medium">Party</h2>
+            <PartyAffiliationPicker value={partyId} onChange={setPartyId} disabled={isSubmitting} />
+          </section>
+          <section className="space-y-3">
+            <h2 className="text-sm font-medium">Political direction</h2>
+            <PoliticalDirectionStep ref={politicalDirectionRef} />
           </section>
         </div>
       }

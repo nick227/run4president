@@ -36,6 +36,21 @@ collection:
       - in: query
         name: partyId
         schema: { type: string }
+        description: Filter to campaigns currently affiliated with this party.
+      - in: query
+        name: independent
+        schema: { type: boolean }
+        description: When true, only campaigns with no current party affiliation. Ignored if partyId is set.
+      - in: query
+        name: answer
+        style: form
+        explode: true
+        schema:
+          type: array
+          items: { type: string, pattern: '^[a-z0-9-]+:[a-z0-9-]+$' }
+        description: >
+          Political-direction poll filters as questionCode:choice pairs
+          (e.g. political-spectrum:left). Repeat the param to AND multiple answers.
     responses:
       '200':
         description: Candidate directory

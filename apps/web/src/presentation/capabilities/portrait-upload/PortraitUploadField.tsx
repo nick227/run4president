@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from '@/presentation/ui/layout/Avatar'
 import { Button } from '@/presentation/ui/forms/Button'
+import { resolveMediaUrl } from '@/infrastructure/media/urls'
 
 type Props = {
   /** Existing portrait URL when resuming a draft. */
@@ -69,10 +70,15 @@ export function PortraitUploadField({
     <section className="space-y-3">
       <h2 className="text-sm font-medium">Photo</h2>
       <p className="text-xs text-muted-foreground">
-        Optional profile photo — shown on your profile and in the River.
+        Optional profile photo — shown on your profile and on Home.
       </p>
       <div className="flex items-center gap-4">
-        <Avatar src={displayUrl} name={name} size="lg" className="h-16 w-16 text-lg" />
+        <Avatar
+          src={displayUrl ? resolveMediaUrl(displayUrl) : null}
+          name={name}
+          size="lg"
+          className="h-16 w-16 text-lg"
+        />
         <div className="flex flex-col gap-2 min-w-0">
           <input
             ref={inputRef}

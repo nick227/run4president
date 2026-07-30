@@ -14,7 +14,13 @@ export function useCandidateByHandleQuery(handle: string) {
   return useCampaignByHandle(handle)
 }
 
-export function useCandidateDirectoryQuery(params?: { q?: string }) {
+export function useCandidateDirectoryQuery(params?: {
+  q?: string
+  status?: CandidateSummary['status']
+  partyId?: string
+  independent?: boolean
+  answer?: string[]
+}) {
   return useCampaigns(params)
 }
 

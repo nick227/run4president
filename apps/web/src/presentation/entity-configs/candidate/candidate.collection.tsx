@@ -12,30 +12,32 @@ export function buildCandidateCollectionConfig(): CollectionConfig<CandidateSumm
     emptyDescription: 'Campaigns will appear here once launched.',
     getItemKey: (item) => item.id,
     renderItem: ({ item }) => (
-      <article className="py-1">
-        <CandidateIdentityBlock
-          name={item.publicName}
-          handle={item.handle}
-          status={item.status}
-          verificationStatus={item.verificationStatus}
-          portraitUrl={item.portraitMediaUrl}
-          location={item.location}
-          nameHref={`/${item.handle}`}
-          showParty={false}
-          size="sm"
-        />
-        <p className="mt-1.5 pl-14 text-sm text-muted-foreground">
-          {item.currentPartyId ? (
-            <>
-              Party: <PartyNounLink partyId={item.currentPartyId} className="text-sm" />
-            </>
-          ) : (
-            'Independent'
-          )}
-        </p>
-        {item.slogan ? (
-          <p className="mt-1 text-sm text-muted-foreground pl-14">{item.slogan}</p>
-        ) : null}
+      <article className="directory-row">
+        <div className="directory-body">
+          <CandidateIdentityBlock
+            name={item.publicName}
+            handle={item.handle}
+            status={item.status}
+            verificationStatus={item.verificationStatus}
+            portraitUrl={item.portraitMediaUrl}
+            location={item.location}
+            nameHref={`/${item.handle}`}
+            showParty={false}
+            size="sm"
+          />
+          <p className="directory-meta pl-14">
+            {item.currentPartyId ? (
+              <>
+                Party: <PartyNounLink partyId={item.currentPartyId} className="text-xs" />
+              </>
+            ) : (
+              'Independent'
+            )}
+          </p>
+          {item.slogan ? (
+            <p className="directory-description pl-14">{item.slogan}</p>
+          ) : null}
+        </div>
       </article>
     ),
   }

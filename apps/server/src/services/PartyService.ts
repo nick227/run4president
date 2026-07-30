@@ -1,4 +1,4 @@
-import { db } from '@project/db'
+import { db, RIVER_RENDER_KIND } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
 import { appendRiverDomainEvent } from './DomainEventService'
 
@@ -90,7 +90,7 @@ export class PartyService {
           partyId: created.id,
           publishedAt: created.createdAt.toISOString(),
           visibility: 'PUBLIC',
-          renderKind: 'party_created',
+          renderKind: RIVER_RENDER_KIND.partyCreated,
           renderPayload: {
             creatorDisplayName: created.name,
             partyName: created.name,

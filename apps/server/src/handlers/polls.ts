@@ -3,7 +3,7 @@ import { PollService } from '../services/PollService'
 const pollService = new PollService()
 
 export async function listPolls(request: any, reply: any) {
-  const result = await pollService.list(request.query)
+  const result = await pollService.list(request.query, request.user?.id)
   return reply.send(result)
 }
 
@@ -43,7 +43,7 @@ export async function closePoll(request: any, reply: any) {
 }
 
 export async function getPollResults(request: any, reply: any) {
-  const results = await pollService.getResults(request.params.pollId)
+  const results = await pollService.getResults(request.params.pollId, request.user?.id)
   return reply.send({ data: results })
 }
 

@@ -21,9 +21,26 @@ function serializeMessage(m: any) {
     clientId: m.clientId,
     body: m.body,
     attachmentMediaId: m.attachmentMediaId,
+    attachmentMediaUrl: m.attachmentMedia?.url ?? null,
+    attachmentMediaKind: m.attachmentMedia?.kind ?? null,
+    attachmentMediaFilename: m.attachmentMedia?.originalFilename ?? null,
+    attachmentMediaContentType: m.attachmentMedia?.contentType ?? null,
+    attachmentMediaSizeBytes: m.attachmentMedia?.sizeBytes ?? null,
     status: m.status,
     createdAt: m.createdAt,
   }
+}
+
+const MESSAGE_ATTACHMENT_INCLUDE = {
+  attachmentMedia: {
+    select: {
+      url: true,
+      kind: true,
+      originalFilename: true,
+      contentType: true,
+      sizeBytes: true,
+    },
+  },
 }
 
 async function serializeConversation(c: any, callerId: string) {
@@ -154,6 +171,7 @@ export class MessagingService {
       where: { channelId: conversation.channelId, sequence: { gt: afterSequence } },
       orderBy: { sequence: 'asc' },
       take: limit + 1,
+      include: MESSAGE_ATTACHMENT_INCLUDE,
     })
 
     const hasMore = messages.length > limit
@@ -176,10 +194,14 @@ export class MessagingService {
     if (participants.some((p) => p.requestState === 'BLOCKED')) {
       throw { statusCode: 403, message: 'This conversation is blocked' }
     }
+    if (!input.body.trim() && !input.attachmentMediaId) {
+      throw { statusCode: 400, message: 'A message or attachment is required' }
+    }
 
     if (input.clientId) {
       const existing = await db.message.findUnique({
         where: { channelId_senderId_clientId: { channelId: conversation.channelId, senderId: userId, clientId: input.clientId } },
+        include: MESSAGE_ATTACHMENT_INCLUDE,
       })
       if (existing) return serializeMessage(existing)
     }
@@ -204,6 +226,7 @@ export class MessagingService {
           body: input.body,
           attachmentMediaId: input.attachmentMediaId,
         },
+        include: MESSAGE_ATTACHMENT_INCLUDE,
       })
 
       await tx.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } })

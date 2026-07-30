@@ -2,7 +2,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthGuard } from '@/app/routing/AuthGuard'
 import { GuestGuard } from '@/app/routing/GuestGuard'
 import { Shell } from '@/app/shell/Shell'
-import { PublicProfileLayout } from '@/app/shell/PublicProfileLayout'
 import { LoginComposition } from '@/presentation/compositions/authentication/LoginComposition'
 import { RegisterComposition } from '@/presentation/compositions/authentication/RegisterComposition'
 import { RecoverComposition } from '@/presentation/compositions/authentication/RecoverComposition'
@@ -17,6 +16,7 @@ import { CampaignHomeComposition } from '@/presentation/compositions/campaign-ho
 import { PollDirectoryComposition } from '@/presentation/compositions/poll-directory/PollDirectoryComposition'
 import { PollRecordComposition } from '@/presentation/compositions/poll-record/PollRecordComposition'
 import { PollParticipationComposition } from '@/presentation/compositions/poll-participation/PollParticipationComposition'
+import { PollMyResponseComposition } from '@/presentation/compositions/poll-my-response/PollMyResponseComposition'
 import { PollCreateComposition } from '@/presentation/compositions/poll-create/PollCreateComposition'
 import { PostComposerComposition } from '@/presentation/compositions/post-composer/PostComposerComposition'
 import { PostRecordComposition } from '@/presentation/compositions/post-record/PostRecordComposition'
@@ -35,15 +35,15 @@ export function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<GuestGuard />}>
-          <Route path="/login" element={<LoginComposition />} />
-          <Route path="/register" element={<RegisterComposition />} />
-          <Route path="/auth/recover" element={<RecoverComposition />} />
-          <Route path="/auth/recover/confirm" element={<RecoverConfirmComposition />} />
-        </Route>
+        <Route element={<Shell />}>
+          <Route element={<GuestGuard />}>
+            <Route path="/login" element={<LoginComposition />} />
+            <Route path="/register" element={<RegisterComposition />} />
+            <Route path="/auth/recover" element={<RecoverComposition />} />
+            <Route path="/auth/recover/confirm" element={<RecoverConfirmComposition />} />
+          </Route>
 
-        <Route element={<AuthGuard />}>
-          <Route element={<Shell />}>
+          <Route element={<AuthGuard />}>
             <Route index element={<RiverComposition />} />
             <Route path="/campaigns" element={<CandidateDirectoryComposition />} />
             <Route path="/onboarding" element={<CampaignHomeComposition />} />
@@ -66,15 +66,14 @@ export function AppRouter() {
             <Route path="/polls/new" element={<PollCreateComposition />} />
             <Route path="/polls/:pollId" element={<PollRecordComposition />} />
             <Route path="/polls/:pollId/take" element={<PollParticipationComposition />} />
+            <Route path="/polls/:pollId/my-response" element={<PollMyResponseComposition />} />
           </Route>
-        </Route>
 
-        <Route element={<PublicProfileLayout />}>
           <Route path="/campaigns/:campaignId" element={<LegacyCampaignRedirectComposition />} />
           <Route path="/:handle" element={<CandidateHeadquartersComposition />} />
-        </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   )

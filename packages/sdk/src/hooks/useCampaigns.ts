@@ -2,7 +2,14 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { getApiClient } from '../client'
 import { throwApiError } from './apiError'
 
-export function useCampaigns(params?: { q?: string; status?: string; enabled?: boolean }) {
+export function useCampaigns(params?: {
+  q?: string
+  status?: string
+  partyId?: string
+  independent?: boolean
+  answer?: string[]
+  enabled?: boolean
+}) {
   return useInfiniteQuery({
     queryKey: ['campaigns', 'list', params ?? {}],
     queryFn: async ({ pageParam }) => {
@@ -20,6 +27,9 @@ export function useCampaigns(params?: { q?: string; status?: string; enabled?: b
               | 'WITHDRAWN'
               | 'ARCHIVED'
               | undefined,
+            partyId: params?.partyId,
+            independent: params?.independent,
+            answer: params?.answer,
           },
         },
       })
@@ -115,6 +125,8 @@ export function useUpdateCampaign(campaignId: string) {
       statement?: string
       slogan?: string
       location?: string
+      portraitMediaId?: string | null
+      introVideoMediaId?: string | null
       version: number
     }) => {
       const { data, error, response } = await getApiClient().PATCH('/campaigns/{campaignId}', {
@@ -124,8 +136,14 @@ export function useUpdateCampaign(campaignId: string) {
       if (error) throwApiError(response.status, error)
       return data!
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['campaign', campaignId] })
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['campaign', campaignId], updated)
+      if (updated.data?.handle) {
+        queryClient.setQueryData(
+          ['campaign', 'handle', updated.data.handle.toLowerCase()],
+          updated,
+        )
+      }
       queryClient.invalidateQueries({ queryKey: ['campaigns'] })
     },
   })

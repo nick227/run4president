@@ -29,6 +29,8 @@ Question:
         properties:
           value: { type: string }
           label: { type: string }
+          shortLabel: { type: string, description: Compact label for directory filter chips. }
+          imageMediaId: { type: string, nullable: true, description: "Stable Media id backing imageUrl — kept alongside the resolved URL so it can be re-resolved if storage/URL scheme ever changes." }
           imageUrl: { type: string, nullable: true, description: "Resolved at question-creation time — a self-authored poll answer's image, if any." }
     topicId: { type: string, nullable: true }
     status:

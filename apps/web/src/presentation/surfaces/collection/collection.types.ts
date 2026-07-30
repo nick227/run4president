@@ -38,4 +38,8 @@ export type CollectionSurfaceProps<T> = {
   hasMore?: boolean
   onLoadMore?: () => void
   errorMessage?: string | null
+  interlude?: {
+    afterIndex?: number
+    content: ReactNode
+  }
 }

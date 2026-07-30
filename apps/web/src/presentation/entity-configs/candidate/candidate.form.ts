@@ -8,7 +8,7 @@ export function buildLaunchCampaignFormConfig(): FormConfig<LaunchCampaignFormIn
   return {
     mode: 'create',
     title: 'Create campaign',
-    description: 'Tell voters who you are. You can refine details anytime from your profile.',
+    description: 'Tell voters who you are.',
     submitLabel: 'Create campaign',
     schema: launchCampaignFormSchema,
     sections: [

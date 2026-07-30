@@ -50,7 +50,7 @@ Every screen must have:
 
 Candidate headquarters hierarchy:
 
-identity -> vote -> introduction -> campaign case -> positions -> transparent record -> active content -> debates -> final decision
+identity -> vote -> introduction -> campaign -> positions -> transparent record -> active content -> debates -> final decision
 
 ## Content-first rules
 

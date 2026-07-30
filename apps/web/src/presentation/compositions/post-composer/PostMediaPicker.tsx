@@ -1,68 +1,93 @@
 import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, Upload, Video } from 'lucide-react'
-import { VideoCapturePanel } from '@/presentation/capabilities/video-capture/VideoCapturePanel'
-import type { useVideoCaptureSession } from '@/presentation/capabilities/video-capture/useVideoCaptureSession'
+import { Camera, ImagePlus, Upload, Video } from 'lucide-react'
+import {
+  CameraCaptureModal,
+  type CameraCaptureResult,
+} from '@/presentation/capabilities/camera-capture/CameraCaptureModal'
 import { Button } from '@/presentation/ui/forms/Button'
 
 export type PostMediaSelection =
-  | { source: 'image'; file: File }
-  | { source: 'video'; file: File }
-  | { source: 'recording' }
+  | { source: 'image'; file: File; durationSeconds?: never }
+  | { source: 'video'; file: File; durationSeconds?: number }
   | null
 
 type PostMediaPickerProps = {
   selection: PostMediaSelection
-  session: ReturnType<typeof useVideoCaptureSession>
   disabled: boolean
+  initialCaptureMode?: 'photo' | 'video'
+  captureKinds?: 'all' | 'video'
   onChange: (selection: PostMediaSelection) => void
+  onCameraCapture?: (selection: Exclude<PostMediaSelection, null>) => void | Promise<void>
 }
 
 export function PostMediaPicker({
   selection,
-  session,
   disabled,
+  initialCaptureMode,
+  captureKinds = 'all',
   onChange,
+  onCameraCapture,
 }: PostMediaPickerProps) {
   const imageInput = useRef<HTMLInputElement>(null)
   const videoInput = useRef<HTMLInputElement>(null)
-  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
+  const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null)
+  const [captureMode, setCaptureMode] = useState<'photo' | 'video' | null>(initialCaptureMode ?? null)
 
   useEffect(() => {
-    if (selection?.source !== 'image') {
-      setImagePreviewUrl(null)
+    if (selection?.source !== 'image' && selection?.source !== 'video') {
+      setFilePreviewUrl(null)
       return
     }
     const url = URL.createObjectURL(selection.file)
-    setImagePreviewUrl(url)
+    setFilePreviewUrl(url)
     return () => URL.revokeObjectURL(url)
   }, [selection])
 
   function selectFile(source: 'image' | 'video', file?: File) {
     if (!file) return
-    if (selection?.source === 'recording') void session.disconnectCamera()
     onChange({ source, file })
   }
 
   function removeMedia() {
-    if (selection?.source === 'recording') void session.disconnectCamera()
     onChange(null)
+  }
+
+  async function useCameraCapture(result: CameraCaptureResult) {
+    const file = new File([result.blob], result.filename, { type: result.blob.type })
+    const selection: Exclude<PostMediaSelection, null> =
+      result.kind === 'image'
+        ? { source: 'image', file }
+        : { source: 'video', file, durationSeconds: result.durationSeconds }
+    if (onCameraCapture) {
+      await onCameraCapture(selection)
+    } else {
+      onChange(selection)
+    }
   }
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" disabled={disabled} onClick={() => videoInput.current?.click()}>
+      <div className="flex flex-nowrap gap-2">
+        <Button className="text-xs whitespace-nowrap" type="button" variant="outline" disabled={disabled} onClick={() => videoInput.current?.click()}>
           <Upload className="h-4 w-4" aria-hidden="true" />
-          Add video
+          <span className="hidden sm:inline">Add video</span>
         </Button>
-        <Button type="button" variant="outline" disabled={disabled} onClick={() => onChange({ source: 'recording' })}>
+        <Button className="text-xs whitespace-nowrap" type="button" variant="outline" disabled={disabled} onClick={() => setCaptureMode('video')}>
           <Video className="h-4 w-4" aria-hidden="true" />
-          Record video
+          <span className="hidden sm:inline">Record video</span>
         </Button>
-        <Button type="button" variant="outline" disabled={disabled} onClick={() => imageInput.current?.click()}>
-          <ImagePlus className="h-4 w-4" aria-hidden="true" />
-          Add image
-        </Button>
+        {captureKinds === 'all' ? (
+          <>
+            <Button className="text-xs whitespace-nowrap" type="button" variant="outline" disabled={disabled} onClick={() => imageInput.current?.click()}>
+              <ImagePlus className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Add image</span>
+            </Button>
+            <Button className="text-xs whitespace-nowrap" type="button" variant="outline" disabled={disabled} onClick={() => setCaptureMode('photo')}>
+              <Camera className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Take photo</span>
+            </Button>
+          </>
+        ) : null}
       </div>
 
       <input
@@ -82,20 +107,35 @@ export function PostMediaPicker({
         onChange={(event) => selectFile('image', event.target.files?.[0])}
       />
 
-      {imagePreviewUrl ? (
-        <img src={imagePreviewUrl} alt="Selected upload" className="max-h-72 w-full rounded-md object-cover" />
+      {filePreviewUrl && selection?.source === 'image' ? (
+        <div className="overflow-hidden rounded-lg border border-border bg-muted">
+          <img src={filePreviewUrl} alt="Selected upload preview" className="max-h-96 w-full object-contain" />
+        </div>
       ) : null}
-      {selection?.source === 'video' ? (
-        <p className="text-sm text-muted-foreground">{selection.file.name}</p>
-      ) : null}
-      {selection?.source === 'recording' ? (
-        <VideoCapturePanel session={session} enabled={!disabled} />
+      {filePreviewUrl && selection?.source === 'video' ? (
+        <div className="overflow-hidden rounded-lg border border-border bg-black">
+          <video
+            src={filePreviewUrl}
+            aria-label="Selected video preview"
+            controls
+            playsInline
+            preload="metadata"
+            className="max-h-96 w-full"
+          />
+        </div>
       ) : null}
       {selection ? (
         <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={removeMedia}>
           Remove media
         </Button>
       ) : null}
+
+      <CameraCaptureModal
+        open={captureMode !== null}
+        mode={captureMode ?? 'video'}
+        onClose={() => setCaptureMode(null)}
+        onCapture={useCameraCapture}
+      />
     </div>
   )
 }

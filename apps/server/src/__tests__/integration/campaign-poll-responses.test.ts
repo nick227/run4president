@@ -76,6 +76,91 @@ async function completePoll(
 }
 
 describe('campaign poll responses (real database)', () => {
+  it('publishes the latest revision of a completed onboarding response', async () => {
+    const campaign = await db.campaign.create({
+      data: {
+        ownerId: testUserId,
+        handle: 'revision-candidate',
+        publicName: 'Revision Candidate',
+      },
+    })
+    const question = await db.question.create({
+      data: {
+        code: 'political-direction-revision',
+        version: 1,
+        wording: 'Choose a direction',
+        answerType: 'SINGLE_CHOICE',
+        optionsJson: [
+          { value: 'first', label: 'First' },
+          { value: 'second', label: 'Second' },
+        ],
+        status: 'ACTIVE',
+      },
+    })
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/polls',
+      headers: asAdmin(),
+      payload: {
+        ownerType: 'PLATFORM',
+        purpose: 'Political direction',
+        identityDisclosure: 'PUBLIC',
+        allowRevision: true,
+        questions: [{ questionVersionId: question.id, order: 1 }],
+      },
+    })
+    expect(createRes.statusCode, createRes.body).toBe(201)
+    const poll = createRes.json().data
+    await db.poll.update({ where: { id: poll.id }, data: { slug: 'political-direction' } })
+    await app.inject({ method: 'POST', url: `/polls/${poll.id}/publish`, headers: asAdmin() })
+
+    const startRes = await app.inject({
+      method: 'POST',
+      url: `/polls/${poll.id}/responses`,
+      headers: asAuth(testUserId),
+    })
+    const response = startRes.json().data
+    const answerUrl =
+      `/polls/${poll.id}/responses/${response.id}/answers?pollQuestionId=${poll.questions[0].id}`
+
+    const first = await app.inject({
+      method: 'POST',
+      url: answerUrl,
+      headers: asAuth(testUserId),
+      payload: { valueJson: { choice: 'first' } },
+    })
+    expect(first.statusCode, first.body).toBe(201)
+
+    const revised = await app.inject({
+      method: 'POST',
+      url: answerUrl,
+      headers: asAuth(testUserId),
+      payload: { valueJson: { choice: 'second' } },
+    })
+    expect(revised.statusCode, revised.body).toBe(201)
+
+    const complete = await app.inject({
+      method: 'POST',
+      url: `/polls/${poll.id}/responses/${response.id}/complete`,
+      headers: asAuth(testUserId),
+    })
+    expect(complete.statusCode, complete.body).toBe(200)
+
+    const profile = await app.inject({
+      method: 'GET',
+      url: `/campaigns/${campaign.id}/poll-responses`,
+    })
+    expect(profile.statusCode, profile.body).toBe(200)
+    expect(profile.json().data[0]).toMatchObject({
+      pollSlug: 'political-direction',
+      answers: [
+        expect.objectContaining({
+          valueJson: { choice: 'second' },
+        }),
+      ],
+    })
+  })
+
   it('only PUBLIC-identityDisclosure, publicly-visible completed responses are attributed to the candidate', async () => {
     const campaign = await db.campaign.create({
       data: { ownerId: testUserId, handle: 'poll-answers-candidate', publicName: 'Poll Answers Candidate' },

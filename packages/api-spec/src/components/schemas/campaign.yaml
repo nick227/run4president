@@ -60,6 +60,10 @@ UpdateCampaignInput:
     location: { type: string, maxLength: 120 }
     portraitMediaId: { type: string, nullable: true }
     introVideoMediaId: { type: string, nullable: true }
+    currentPartyId:
+      type: string
+      nullable: true
+      description: Set to a party id to affiliate, or null to run as Independent.
     version: { type: integer }
 
 Position:

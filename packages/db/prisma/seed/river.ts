@@ -1,7 +1,7 @@
-import { db } from '../../src/client'
+import { db, RIVER_RENDER_KIND, postRenderKind } from '../../src/client'
 
-// No projection worker exists yet — materialize RiverItem rows from seeded
-// entities so the River exercises every clickable source type and view variant.
+// Materialize RiverItem rows matching live worker projection shapes so seed
+// and API-produced cards share the same renderKind / payload conventions.
 export async function seedRiverItems() {
   const [posts, campaigns, parties, polls, debates, mediaLinks] = await Promise.all([
     db.post.findMany({
@@ -14,12 +14,12 @@ export async function seedRiverItems() {
     db.campaign.findMany({ include: { portraitMedia: true } }),
     db.party.findMany(),
     db.poll.findMany({
-      where: { status: { in: ['ACTIVE', 'CLOSED', 'ARCHIVED'] } },
+      where: { status: { in: ['ACTIVE', 'CLOSED', 'ARCHIVED', 'SCHEDULED'] } },
       include: { pollQuestions: true },
     }),
     db.debate.findMany({
-      where: { status: { in: ['SCHEDULED', 'ARCHIVED', 'LIVE', 'COMPLETED'] } },
-      include: { participants: true },
+      where: { status: { in: ['SCHEDULED', 'ARCHIVED', 'LIVE', 'COMPLETED', 'INTERRUPTED', 'CANCELED'] } },
+      include: { participants: true, topic: true },
     }),
     db.postMedia.findMany({ include: { media: true }, orderBy: { order: 'asc' } }),
   ])
@@ -39,6 +39,7 @@ export async function seedRiverItems() {
   let itemCount = 0
 
   async function createItem(opts: {
+    dedupeKey: string
     sourceEntityType: string
     sourceEntityId: string
     creatorType: 'CAMPAIGN' | 'SYSTEM'
@@ -49,12 +50,8 @@ export async function seedRiverItems() {
     renderKind: string
     renderPayload: Record<string, unknown>
     moderationState?: string
-    dedupeSuffix?: string
     topicIds?: string[]
   }) {
-    const dedupeKey = opts.dedupeSuffix
-      ? `${opts.sourceEntityType}:${opts.sourceEntityId}:${opts.dedupeSuffix}`
-      : `${opts.sourceEntityType}:${opts.sourceEntityId}`
     const item = await db.riverItem.create({
       data: {
         sourceEntityType: opts.sourceEntityType,
@@ -68,8 +65,8 @@ export async function seedRiverItems() {
         renderKind: opts.renderKind,
         renderPayloadJson: opts.renderPayload as never,
         moderationState: (opts.moderationState ?? 'CLEAN') as never,
-        dedupeKey,
-        producingEventId: `seed:${dedupeKey}`,
+        dedupeKey: opts.dedupeKey,
+        producingEventId: `seed:${opts.dedupeKey}`,
       },
     })
     if (opts.topicIds?.length) {
@@ -84,9 +81,9 @@ export async function seedRiverItems() {
     return partyId ? partyById.get(partyId)?.name : undefined
   }
 
-  // --- Campaign launches ---
   for (const campaign of campaigns.filter((c) => c.status === 'ACTIVE' && c.launchedAt)) {
     await createItem({
+      dedupeKey: `campaign:${campaign.id}:launched`,
       sourceEntityType: 'Campaign',
       sourceEntityId: campaign.id,
       creatorType: 'CAMPAIGN',
@@ -94,23 +91,23 @@ export async function seedRiverItems() {
       partyId: campaign.currentPartyId,
       publishedAt: campaign.launchedAt!,
       visibility: 'PUBLIC',
-      renderKind: 'campaign.launched',
+      renderKind: RIVER_RENDER_KIND.campaignLaunched,
       renderPayload: {
-        title: `${campaign.publicName} launched their campaign`,
-        excerpt: campaign.slogan ?? campaign.statement?.slice(0, 160) ?? 'A new candidate entered the race.',
         creatorDisplayName: campaign.publicName,
-        creatorAvatarUrl: campaign.portraitMedia?.thumbnailUrl ?? campaign.portraitMedia?.url ?? undefined,
+        creatorAvatarUrl: campaign.portraitMedia?.thumbnailUrl ?? campaign.portraitMedia?.url ?? null,
+        title: `${campaign.publicName} joined the presidential race`,
+        excerpt: campaign.slogan ?? campaign.statement,
         partyName: partyName(campaign.currentPartyId),
       },
     })
   }
 
-  // --- Posts ---
   for (const post of posts) {
+    if (post.format === 'PAGE') continue
     const campaign = post.campaignId ? campaignById.get(post.campaignId) : null
     const media = mediaByPostId.get(post.id)
-    if (post.format === 'PAGE') continue
-    const title = post.title ?? post.body?.slice(0, 80) ?? 'Post'
+    const title = post.title ?? (post.body && post.body.length > 220 ? `${post.body.slice(0, 217)}…` : post.body) ?? 'Post'
+    const excerpt = post.body && post.body.length > 220 ? `${post.body.slice(0, 217)}…` : post.body
     const affiliatedPartyId = campaign?.currentPartyId ?? null
     const categoryLink = post.postTopics.find(
       (link) => link.topic.parent?.slug === 'blog-categories',
@@ -121,6 +118,7 @@ export async function seedRiverItems() {
     const thumbnail = post.thumbnailMedia ?? media
 
     await createItem({
+      dedupeKey: `post:${post.id}`,
       sourceEntityType: 'Post',
       sourceEntityId: post.id,
       creatorType: post.authorType,
@@ -128,99 +126,137 @@ export async function seedRiverItems() {
       partyId: affiliatedPartyId,
       publishedAt: post.createdAt,
       visibility: post.visibility,
-      renderKind: `post_${post.format.toLowerCase()}`,
+      renderKind: postRenderKind(post.format),
       topicIds: post.postTopics.map((link) => link.topicId),
       renderPayload: {
         postFormat: post.format,
         title,
-        excerpt: post.body && post.body.length > 80 ? post.body : undefined,
+        excerpt,
         creatorDisplayName: campaign?.publicName ?? 'Run For President',
-        creatorAvatarUrl: campaign?.portraitMedia?.thumbnailUrl ?? campaign?.portraitMedia?.url ?? undefined,
-        categoryId: categoryLink?.topic.id,
-        categoryName: categoryLink?.topic.name,
+        creatorAvatarUrl: campaign?.portraitMedia?.thumbnailUrl ?? campaign?.portraitMedia?.url ?? null,
+        categoryId: categoryLink?.topic.id ?? null,
+        categoryName: categoryLink?.topic.name ?? null,
         tags,
-        thumbnailUrl: thumbnail?.thumbnailUrl ?? thumbnail?.url ?? undefined,
-        mediaThumbnailUrl: thumbnail?.thumbnailUrl ?? thumbnail?.url ?? undefined,
-        mediaUrl: thumbnail?.url ?? undefined,
-        mediaKind: thumbnail?.kind === 'VIDEO' ? 'video' : thumbnail?.kind === 'IMAGE' ? 'image' : undefined,
+        thumbnailUrl: thumbnail?.thumbnailUrl ?? thumbnail?.url ?? null,
+        mediaThumbnailUrl: thumbnail?.thumbnailUrl ?? thumbnail?.url ?? null,
+        mediaUrl: thumbnail?.url ?? null,
+        mediaKind: thumbnail?.kind === 'VIDEO' ? 'video' : thumbnail?.kind === 'IMAGE' ? 'image' : thumbnail?.kind?.toLowerCase() ?? null,
         partyName: partyName(affiliatedPartyId),
       },
       moderationState: post.moderationState,
     })
   }
 
-  // --- Polls ---
   for (const poll of polls) {
     const campaign = poll.ownerCampaignId ? campaignById.get(poll.ownerCampaignId) : null
     const party = poll.ownerPartyId ? partyById.get(poll.ownerPartyId) : null
     const qCount = poll.pollQuestions.length
-    const isActive = poll.status === 'ACTIVE'
     const displayName =
-      campaign?.publicName ?? party?.name ?? 'Run For President'
+      poll.ownerType === 'PLATFORM'
+        ? 'Platform poll'
+        : campaign?.publicName ?? party?.name ?? 'Run For President'
 
     await createItem({
+      dedupeKey: `poll:${poll.id}`,
       sourceEntityType: 'Poll',
       sourceEntityId: poll.id,
-      creatorType: poll.ownerType === 'CAMPAIGN' ? 'CAMPAIGN' : 'SYSTEM',
+      creatorType: poll.ownerCampaignId ? 'CAMPAIGN' : 'SYSTEM',
       creatorCampaignId: poll.ownerCampaignId,
       partyId: poll.ownerPartyId ?? campaign?.currentPartyId ?? null,
       publishedAt: poll.createdAt,
-      visibility: poll.visibility,
-      renderKind: isActive ? 'poll.published' : `poll.${poll.status.toLowerCase()}`,
+      visibility: poll.audience === 'AUTHENTICATED' ? 'AUTHENTICATED' : 'PUBLIC',
+      renderKind: RIVER_RENDER_KIND.poll,
       renderPayload: {
-        title: poll.purpose ?? 'New poll',
-        excerpt: `${qCount} question${qCount === 1 ? '' : 's'} · ${poll.ownerType.toLowerCase()} poll · ${poll.status}`,
         creatorDisplayName: displayName,
-        creatorAvatarUrl: campaign?.portraitMedia?.thumbnailUrl ?? campaign?.portraitMedia?.url ?? undefined,
+        creatorAvatarUrl: campaign?.portraitMedia?.thumbnailUrl ?? campaign?.portraitMedia?.url ?? null,
+        title: poll.purpose ?? 'Community poll',
+        excerpt: poll.description ?? `${qCount} poll question${qCount === 1 ? '' : 's'}`,
+        thumbnailUrl: null,
+        pollStatus: poll.status,
+        startAt: poll.startAt?.toISOString() ?? null,
+        endAt: poll.endAt?.toISOString() ?? null,
         partyName: party?.name ?? partyName(campaign?.currentPartyId),
         questionCount: qCount,
-        pollStatus: poll.status,
+        allowRevision: poll.allowRevision === true,
+        resultsVisible: false,
       },
     })
   }
 
-  // --- Debates — participants are separate noun links, not baked into excerpt ---
   for (const debate of debates) {
     const participants = debate.participants
+      .filter((p) => p.status !== 'REMOVED')
       .map((p) => {
         const c = campaignById.get(p.campaignId)
-        return c ? { campaignId: c.id, publicName: c.publicName } : null
+        if (!c) return null
+        return { campaignId: c.id, publicName: c.publicName, status: p.status }
       })
-      .filter((p): p is { campaignId: string; publicName: string } => Boolean(p))
-    const archived = debate.status === 'ARCHIVED' || debate.status === 'COMPLETED'
+      .filter((p): p is NonNullable<typeof p> => p !== null)
+    const lifecycleState =
+      debate.status === 'SCHEDULED' ? 'UPCOMING'
+        : debate.status === 'LIVE' ? 'ACTIVE'
+          : debate.status === 'INTERRUPTED' ? 'PAUSED'
+            : debate.status === 'CANCELED' ? 'CANCELED'
+              : 'PAST'
+    const names = participants.map((p) => p.publicName).join(' vs ')
+    const subject = debate.title || names || 'Debate'
+    const title = lifecycleState === 'UPCOMING'
+      ? `${subject} — scheduled`
+      : lifecycleState === 'ACTIVE'
+        ? `${subject} — live now`
+        : lifecycleState === 'PAUSED'
+          ? `${subject} — paused`
+          : lifecycleState === 'CANCELED'
+            ? `${subject} — canceled`
+            : `${subject} — concluded`
+
     await createItem({
+      dedupeKey: `debate:${debate.id}`,
       sourceEntityType: 'Debate',
       sourceEntityId: debate.id,
       creatorType: 'SYSTEM',
       publishedAt: debate.createdAt,
-      visibility: 'PUBLIC',
-      renderKind: archived ? 'debate.archived' : debate.status === 'LIVE' ? 'debate.live' : 'debate.scheduled',
+      visibility: debate.visibility === 'AUTHENTICATED' ? 'AUTHENTICATED' : 'PUBLIC',
+      renderKind: RIVER_RENDER_KIND.debate,
+      topicIds: debate.topicId ? [debate.topicId] : [],
       renderPayload: {
-        title: archived ? 'Debate archive available' : 'Upcoming debate scheduled',
-        excerpt: `Format: ${debate.format.replaceAll('_', ' ')}`,
-        creatorDisplayName: 'Run For President',
-        participants,
+        schemaVersion: 1,
+        lifecycleState,
+        title,
+        excerpt: debate.topic?.name ? `Topic: ${debate.topic.name}` : null,
+        startsAt: debate.startAt?.toISOString() ?? null,
+        endedAt: debate.endedAt?.toISOString() ?? null,
+        creatorDisplayName: lifecycleState === 'ACTIVE'
+          ? 'Live debate'
+          : lifecycleState === 'UPCOMING'
+            ? 'Upcoming debate'
+            : 'Debate',
+        debateStatus: debate.status,
         format: debate.format,
-        status: debate.status,
+        topicId: debate.topicId,
+        topicName: debate.topic?.name ?? null,
+        participantCount: participants.length,
+        participants,
       },
+      moderationState: debate.moderationState === 'CLEAN' ? 'CLEAN' : 'REMOVED',
     })
   }
 
-  // --- Parties ---
   for (const party of parties) {
     await createItem({
+      dedupeKey: `party:${party.id}:created`,
       sourceEntityType: 'Party',
       sourceEntityId: party.id,
       creatorType: 'SYSTEM',
       partyId: party.id,
       publishedAt: party.createdAt,
       visibility: 'PUBLIC',
-      renderKind: 'party.update',
+      renderKind: RIVER_RENDER_KIND.partyCreated,
       renderPayload: {
-        title: `${party.name} platform published`,
-        excerpt: party.platformStatement?.slice(0, 200) ?? undefined,
         creatorDisplayName: party.name,
         partyName: party.name,
+        title: `${party.name} was formed`,
+        excerpt: party.platformStatement,
       },
     })
   }

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { cn } from '@/presentation/ui/cn'
 
 interface AvatarProps {
@@ -14,6 +15,13 @@ const sizes = {
 }
 
 export function Avatar({ src, name, size = 'md', className }: AvatarProps) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const showImage = Boolean(src && failedSrc !== src)
+
+  useEffect(() => {
+    setFailedSrc(null)
+  }, [src])
+
   const initials = name
     ?.split(' ')
     .map(w => w[0])
@@ -29,8 +37,17 @@ export function Avatar({ src, name, size = 'md', className }: AvatarProps) {
         className
       )}
     >
-      {src
-        ? <img src={src} alt={name ?? ''} className="h-full w-full object-cover" />
+      {showImage
+        ? (
+            <img
+              src={src!}
+              alt={name ?? ''}
+              className="h-full w-full object-cover"
+              loading="lazy"
+              decoding="async"
+              onError={() => setFailedSrc(src ?? null)}
+            />
+          )
         : <span className="text-muted-foreground">{initials}</span>
       }
     </div>

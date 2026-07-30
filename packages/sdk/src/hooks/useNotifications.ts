@@ -17,7 +17,7 @@ export function useNotifications(params?: { unreadOnly?: boolean }) {
   })
 }
 
-export function useUnreadNotificationCount() {
+export function useUnreadNotificationCount(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['notifications', 'unread-count'],
     queryFn: async () => {
@@ -25,6 +25,7 @@ export function useUnreadNotificationCount() {
       if (error) throwApiError(response.status, error)
       return data!
     },
+    enabled: options?.enabled ?? true,
     refetchInterval: 15_000,
   })
 }

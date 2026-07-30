@@ -18,14 +18,12 @@ import {
   useSubmitPollAnswerCommand,
 } from '@/application/commands/poll.commands'
 import { POLITICAL_DIRECTION_POLL_SLUG } from '@/domain/entities/poll/standard-polls'
-import { toast } from 'sonner'
 import { ApiError } from '@project/sdk'
 import { Button } from '@/presentation/ui/forms/Button'
 import { Skeleton } from '@/presentation/ui/feedback/Skeleton'
 
 type Props = {
   onReadyChange?: (ready: boolean) => void
-  deferred?: boolean
 }
 
 export type PoliticalDirectionStepHandle = {
@@ -34,7 +32,7 @@ export type PoliticalDirectionStepHandle = {
 
 /** Onboarding answers for the platform political-direction poll (PUBLIC on HQ). */
 export const PoliticalDirectionStep = forwardRef<PoliticalDirectionStepHandle, Props>(
-function PoliticalDirectionStep({ onReadyChange, deferred = false }, ref) {
+function PoliticalDirectionStep({ onReadyChange }, ref) {
   const pollQuery = usePollBySlugQuery(POLITICAL_DIRECTION_POLL_SLUG)
   const poll = pollQuery.data?.data ? mapPoll(pollQuery.data.data) : null
   const pollId = poll?.id ?? ''
@@ -56,8 +54,18 @@ function PoliticalDirectionStep({ onReadyChange, deferred = false }, ref) {
     () => (poll ? poll.questions.slice().sort((a, b) => a.order - b.order) : []),
     [poll],
   )
+  const currentAnswers = useMemo(() => {
+    const answers = myResponse.data?.data?.answers ?? []
+    return Object.fromEntries(
+      answers
+        .filter((answer) => answer.isCurrent)
+        .map((answer) => [answer.pollQuestionId, answer.valueJson]),
+    ) as Record<string, unknown>
+  }, [myResponse.data?.data?.answers])
 
-  const allAnswered = questions.length > 0 && questions.every((q) => answered[q.id])
+  const allAnswered =
+    questions.length > 0 &&
+    questions.every((q) => answered[q.id] || currentAnswers[q.id] !== undefined)
   const ready =
     alreadyComplete ||
     completedLocally ||
@@ -71,7 +79,7 @@ function PoliticalDirectionStep({ onReadyChange, deferred = false }, ref) {
   useImperativeHandle(ref, () => ({
     save: async () => {
       const entries = Object.entries(pendingAnswers)
-      if (!entries.length || alreadyComplete || completedLocally) return
+      if (!entries.length) return
       if (!responseId) throw new Error('Political direction is not ready to save')
 
       for (const [pollQuestionId, valueJson] of entries) {
@@ -82,12 +90,16 @@ function PoliticalDirectionStep({ onReadyChange, deferred = false }, ref) {
         })
       }
 
-      const next = { ...answered }
+      const next = {
+        ...Object.fromEntries(Object.keys(currentAnswers).map((questionId) => [questionId, true])),
+        ...answered,
+      }
       for (const [questionId] of entries) next[questionId] = true
       setAnswered(next)
       setPendingAnswers({})
 
-      if (questions.every((question) => next[question.id])) {
+      const allQuestionsAnswered = questions.every((question) => next[question.id])
+      if (allQuestionsAnswered && !alreadyComplete && !completedLocally) {
         await completeResponse.mutateAsync()
         setCompletedLocally(true)
       }
@@ -145,19 +157,10 @@ function PoliticalDirectionStep({ onReadyChange, deferred = false }, ref) {
     )
   }
 
-  if (alreadyComplete || completedLocally) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        You&rsquo;ve shared your political direction. It will appear on your profile.
-      </p>
-    )
-  }
-
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        These answers are public on your profile so voters can see your political
-        direction at a glance.
+        Optional — answer any questions you want to show publicly on your profile.
       </p>
       {questions.map((q) => (
         <AnswerControl
@@ -165,34 +168,11 @@ function PoliticalDirectionStep({ onReadyChange, deferred = false }, ref) {
           answerType={q.answerType}
           wording={q.wording}
           options={q.options ?? undefined}
+          initialValue={currentAnswers[q.id]}
           isSubmitting={submitAnswer.isPending || completeResponse.isPending}
-          hideSubmit={deferred}
-          onValueChange={
-            deferred
-              ? (valueJson) => {
-                  setPendingAnswers((current) => ({ ...current, [q.id]: valueJson }))
-                }
-              : undefined
-          }
-          onSubmit={async (valueJson) => {
-            if (!responseId) return
-            try {
-              await submitAnswer.mutateAsync({
-                pollQuestionId: q.id,
-                valueJson,
-                requestId: crypto.randomUUID(),
-              })
-              const next = { ...answered, [q.id]: true }
-              setAnswered(next)
-              const done = questions.every((qq) => next[qq.id])
-              if (done) {
-                await completeResponse.mutateAsync()
-                setCompletedLocally(true)
-                toast.success('Political direction saved')
-              }
-            } catch (err) {
-              toast.error(err instanceof ApiError ? err.message : 'Could not save answer')
-            }
+          hideSubmit
+          onValueChange={(valueJson) => {
+            setPendingAnswers((current) => ({ ...current, [q.id]: valueJson }))
           }}
         />
       ))}

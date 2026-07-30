@@ -13,6 +13,7 @@ export function CaptureSurface({
   overlay,
 }: CaptureSurfaceProps) {
   const fullscreen = layout === 'fullscreen'
+  const modal = layout === 'modal'
 
   return (
     <div
@@ -20,7 +21,9 @@ export function CaptureSurface({
         'relative overflow-hidden bg-black text-white',
         fullscreen
           ? 'fixed inset-0 z-50 h-[100dvh] w-full'
-          : 'aspect-[9/16] w-full max-h-[280px] rounded-lg border border-border',
+          : modal
+            ? 'aspect-[9/16] max-h-[68dvh] w-full rounded-xl'
+            : 'aspect-[9/16] w-full max-h-[280px] rounded-lg border border-border',
       )}
     >
       <div className="absolute inset-0">{stage}</div>

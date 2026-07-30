@@ -38,6 +38,11 @@ Message:
     clientId: { type: string, nullable: true }
     body: { type: string }
     attachmentMediaId: { type: string, nullable: true }
+    attachmentMediaUrl: { type: string, nullable: true, description: "Resolved at read time for inline playback, viewing, or download." }
+    attachmentMediaKind: { type: string, nullable: true, enum: [IMAGE, AUDIO, VIDEO, FILE] }
+    attachmentMediaFilename: { type: string, nullable: true }
+    attachmentMediaContentType: { type: string, nullable: true }
+    attachmentMediaSizeBytes: { type: integer, nullable: true }
     status: { type: string, enum: [SENT, DELIVERED, REMOVED] }
     createdAt: { type: string, format: date-time }
 
@@ -45,7 +50,7 @@ SendMessageInput:
   type: object
   required: [body]
   properties:
-    body: { type: string, minLength: 1, maxLength: 4000 }
+    body: { type: string, maxLength: 4000, description: "May be empty when attachmentMediaId is present." }
     clientId: { type: string, description: "Client-generated ID for optimistic-send reconciliation, unique per (channel, sender)." }
     attachmentMediaId: { type: string }
 

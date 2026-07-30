@@ -166,7 +166,7 @@ export async function seedPolls(users: SeededUser[], campaigns: CampaignRow[], p
   })
 
   // 2 — campaign poll with revision demo
-  const { poll: revisablePoll, pollQuestions: revisableQs } = await makePoll({
+  const { pollQuestions: revisableQs } = await makePoll({
     ownerType: 'CAMPAIGN',
     ownerCampaignId: activeCampaign.id,
     purpose: `${activeCampaign.publicName.split(' ')[0]}'s climate urgency pulse check`,
@@ -178,43 +178,29 @@ export async function seedPolls(users: SeededUser[], campaigns: CampaignRow[], p
     respondents: pickN(voters, 4),
   })
 
-  // Revision example: one respondent answers, then changes their mind.
-  const revisionRespondent = voters[voters.length - 1]!
-  const revisionResponse = await db.pollResponse.upsert({
-    where: { pollId_respondentId: { pollId: revisablePoll.id, respondentId: revisionRespondent.id } },
-    update: {},
-    create: {
-      pollId: revisablePoll.id,
-      respondentId: revisionRespondent.id,
-      status: 'COMPLETED',
-      startedAt: daysAgo(2),
-      completedAt: daysAgo(1),
-    },
+  // Revision example: take one of the seeded respondents and change their mind.
+  const existingCurrent = await db.pollAnswer.findFirst({
+    where: { pollQuestionId: revisableQs[0]!.id, isCurrent: true },
+    orderBy: { createdAt: 'asc' },
   })
-  const revisableQuestion = revisableQs[0]!
-  const firstAnswer = await db.pollAnswer.create({
-    data: {
-      pollResponseId: revisionResponse.id,
-      pollQuestionId: revisableQuestion.id,
-      revision: 1,
-      valueJson: { value: 2 } as never,
-      isCurrent: false,
-      createdAt: daysAgo(2),
-    },
-  })
-  await db.pollAnswer.create({
-    data: {
-      pollResponseId: revisionResponse.id,
-      pollQuestionId: revisableQuestion.id,
-      revision: 2,
-      valueJson: { value: 5 } as never,
-      supersedesId: firstAnswer.id,
-      isCurrent: true,
-      createdAt: daysAgo(1),
-    },
-  })
-  totalResponses += 1
-  totalAnswers += 2
+  if (existingCurrent) {
+    await db.pollAnswer.update({
+      where: { id: existingCurrent.id },
+      data: { isCurrent: false },
+    })
+    await db.pollAnswer.create({
+      data: {
+        pollResponseId: existingCurrent.pollResponseId,
+        pollQuestionId: existingCurrent.pollQuestionId,
+        revision: existingCurrent.revision + 1,
+        valueJson: { value: 5 } as never,
+        supersedesId: existingCurrent.id,
+        isCurrent: true,
+        createdAt: daysAgo(1),
+      },
+    })
+    totalAnswers += 1
+  }
 
   // 3 — closed platform poll, results visible only after close, dense response set
   await makePoll({
@@ -291,7 +277,17 @@ export async function seedPolls(users: SeededUser[], campaigns: CampaignRow[], p
     resultVisibility: 'LIVE',
     identityDisclosure: 'PUBLIC',
     allowPartialCompletion: false,
-    questionCodes: ['political-spectrum', 'economic-role-of-government', 'social-change-pace'],
+    allowRevision: true,
+    questionCodes: [
+      'political-spectrum',
+      'economic-role-of-government',
+      'social-change-pace',
+      'climate-priority',
+      'healthcare-approach',
+      'immigration-stance',
+      'gun-policy',
+      'foreign-policy-posture',
+    ],
     createdAt: daysAgo(30),
     respondents: campaignOwners,
     completedRatio: 1,

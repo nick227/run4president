@@ -1,4 +1,5 @@
 import type { RiverItem } from '@/domain/entities/river-item/river-item.model'
+import { RIVER_RENDER_KIND } from '@/domain/entities/river-item/river-item.kinds'
 
 /** Destination for the item's own record (title link). */
 export function riverItemHref(item: RiverItem): string {
@@ -23,6 +24,7 @@ export function riverItemHref(item: RiverItem): string {
 export function riverItemTypeLabel(item: RiverItem): string {
   switch (item.sourceEntityType) {
     case 'Post':
+      if (item.renderKind === RIVER_RENDER_KIND.postStory) return 'Story'
       return item.creatorType === 'SYSTEM' ? 'System post' : 'Candidate post'
     case 'Poll':
       return 'Poll'

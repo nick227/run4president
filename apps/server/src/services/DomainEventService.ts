@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto'
+import { RIVER_CONSUMER, RIVER_RENDER_KIND } from '@project/db'
 
 export type PublicRiverSnapshot = {
   dedupeKey: string
@@ -7,7 +8,6 @@ export type PublicRiverSnapshot = {
   creatorCampaignId?: string | null
   partyId?: string | null
   publishedAt: string
-  sortAt?: string
   visibility: 'PUBLIC' | 'AUTHENTICATED'
   renderKind: string
   renderPayload: Record<string, unknown>
@@ -25,7 +25,6 @@ export function buildLifecycleRiverSnapshot(input: {
   creatorCampaignId?: string | null
   partyId?: string | null
   publishedAt?: Date
-  sortAt?: Date | null
   visibility?: 'PUBLIC' | 'AUTHENTICATED'
   title: string
   excerpt?: string | null
@@ -34,6 +33,8 @@ export function buildLifecycleRiverSnapshot(input: {
   topicIds?: string[]
   suppressed?: boolean
   payload?: Record<string, unknown>
+  /** Override when entity type alone is not the card kind (defaults to Debate → debate). */
+  renderKind?: string
 }): PublicRiverSnapshot {
   const sourceKey = input.sourceEntityType.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
   return {
@@ -43,9 +44,9 @@ export function buildLifecycleRiverSnapshot(input: {
     creatorCampaignId: input.creatorCampaignId,
     partyId: input.partyId,
     publishedAt: (input.publishedAt ?? new Date()).toISOString(),
-    sortAt: input.sortAt?.toISOString(),
     visibility: input.visibility ?? 'PUBLIC',
-    renderKind: sourceKey,
+    renderKind: input.renderKind
+      ?? (input.sourceEntityType === 'Debate' ? RIVER_RENDER_KIND.debate : sourceKey),
     topicIds: [...new Set(input.topicIds ?? [])],
     suppressed: input.suppressed,
     renderPayload: {
@@ -82,7 +83,7 @@ export async function appendRiverDomainEvent(
       payloadJson: { river: input.river },
       occurredAt: now,
       publishedAt: now,
-      deliveries: { create: { consumer: 'RIVER' } },
+      deliveries: { create: { consumer: RIVER_CONSUMER } },
     },
   })
 }

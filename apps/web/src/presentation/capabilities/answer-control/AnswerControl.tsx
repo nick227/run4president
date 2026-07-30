@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/presentation/ui/forms/Button'
 import { Textarea } from '@/presentation/ui/forms/Textarea'
 import { Input } from '@/presentation/ui/forms/Input'
@@ -8,8 +8,9 @@ type AnswerControlProps = {
   wording?: string
   options?: Array<{ value: string; label: string; imageUrl?: string | null }>
   maxSelections?: number
-  onSubmit: (valueJson: unknown) => Promise<void>
+  onSubmit?: (valueJson: unknown) => Promise<void>
   onValueChange?: (valueJson: unknown) => void
+  initialValue?: unknown
   isSubmitting?: boolean
   submitLabel?: string
   hideSubmit?: boolean
@@ -22,6 +23,7 @@ export function AnswerControl({
   maxSelections,
   onSubmit,
   onValueChange,
+  initialValue,
   isSubmitting,
   submitLabel = 'Save answer',
   hideSubmit = false,
@@ -30,6 +32,17 @@ export function AnswerControl({
   const [choice, setChoice] = useState<string | null>(null)
   const [scale, setScale] = useState<number | null>(null)
   const [multiChoice, setMultiChoice] = useState<string[]>([])
+
+  useEffect(() => {
+    if (!initialValue || typeof initialValue !== 'object') return
+    const value = initialValue as Record<string, unknown>
+    if (typeof value.choice === 'string') setChoice(value.choice)
+    if (Array.isArray(value.choice) && value.choice.every((item) => typeof item === 'string')) {
+      setMultiChoice(value.choice)
+    }
+    if (typeof value.value === 'number') setScale(value.value)
+    if (typeof value.text === 'string') setText(value.text)
+  }, [initialValue])
 
   // A SINGLE_CHOICE/MULTIPLE_CHOICE question with no options is a
   // question-bank authoring error, not something the respondent should
@@ -51,6 +64,7 @@ export function AnswerControl({
   }
 
   async function handleSubmit() {
+    if (!onSubmit) return
     if (answerType === 'YES_NO') {
       if (!choice) return
       await onSubmit({ choice })
@@ -195,8 +209,9 @@ export function AnswerControl({
             setText(e.target.value)
             onValueChange?.({ text: e.target.value })
           }}
-          rows={4}
+          rows={2}
           voice
+          placeholder="Write your answer"
         />
       ) : (
         <Input
@@ -209,7 +224,7 @@ export function AnswerControl({
         />
       )}
 
-      {hideSubmit ? null : (
+      {hideSubmit || !onSubmit ? null : (
         <Button
           type="button"
           size="lg"

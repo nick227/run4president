@@ -49,7 +49,7 @@ export function useDebateTranscript(debateId: string) {
 export function useSendDebateMessage(debateId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { body: string; clientId?: string }) => {
+    mutationFn: async (input: { body: string; clientId?: string; attachmentMediaId?: string }) => {
       const { data, error, response } = await getApiClient().POST('/debates/{debateId}/messages', {
         params: { path: { debateId } },
         body: input,

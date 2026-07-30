@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { FlowSurface } from '@/presentation/surfaces/flow/FlowSurface'
 import { buildPollParticipationFlowConfig } from '@/presentation/entity-configs/poll/poll.flow'
 import { AnswerControl } from '@/presentation/capabilities/answer-control/AnswerControl'
@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { ApiError } from '@project/sdk'
 import { PageSpinner } from '@/presentation/ui/feedback/Spinner'
 import { Button } from '@/presentation/ui/forms/Button'
+import { formatTakenAt } from '@/domain/entities/poll/poll.format'
 
 export function PollParticipationComposition() {
   const { pollId } = useParams<{ pollId: string }>()
@@ -27,7 +28,10 @@ export function PollParticipationComposition() {
   const startedRef = useRef(false)
 
   const poll = pollQuery.data?.data ? mapPoll(pollQuery.data.data) : null
-  const responseId = myResponse.data?.data?.id
+  const existing = myResponse.data?.data ?? null
+  const completedLocked = existing?.status === 'COMPLETED' && poll && !poll.allowRevision
+
+  const responseId = existing?.id
   const submitAnswer = useSubmitPollAnswerCommand(pollId!, responseId ?? '')
   const completeResponse = useCompletePollResponseCommand(pollId!, responseId ?? '')
 
@@ -38,6 +42,7 @@ export function PollParticipationComposition() {
 
   useEffect(() => {
     if (!pollId || myResponse.isLoading || myResponse.data?.data) return
+    if (!poll || poll.status !== 'ACTIVE') return
     if (startedRef.current || startResponse.isPending) return
     startedRef.current = true
     setStartError(null)
@@ -50,7 +55,7 @@ export function PollParticipationComposition() {
         },
       },
     )
-  }, [pollId, myResponse.isLoading, myResponse.data?.data, startResponse, startAttempt])
+  }, [pollId, poll, myResponse.isLoading, myResponse.data?.data, startResponse, startAttempt])
 
   const questions = useMemo(
     () => (poll ? poll.questions.slice().sort((a, b) => a.order - b.order) : []),
@@ -93,7 +98,30 @@ export function PollParticipationComposition() {
     if (!stepId && questionSteps[0]) setStepId(questionSteps[0].id)
   }, [stepId, questionSteps])
 
-  if (pollQuery.isLoading || myResponse.isLoading || (!responseId && startResponse.isPending)) {
+  if (pollQuery.isLoading || myResponse.isLoading) {
+    return <PageSpinner />
+  }
+
+  if (completedLocked) {
+    return <Navigate to={`/polls/${pollId}/my-response`} replace />
+  }
+
+  if (existing?.status === 'COMPLETED' && poll?.allowRevision) {
+    // Fall through into the editable flow, but surface prior completion.
+  }
+
+  if (!existing && poll?.status !== 'ACTIVE') {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">This poll is not accepting answers.</p>
+        <Link to={`/polls/${pollId}`} className="text-sm text-primary hover:underline">
+          Back to poll
+        </Link>
+      </div>
+    )
+  }
+
+  if (!responseId && startResponse.isPending) {
     return <PageSpinner />
   }
 
@@ -115,33 +143,39 @@ export function PollParticipationComposition() {
     )
   }
 
-  if (!poll || !stepId) {
+  if (!poll || !stepId || !responseId) {
     return <p className="text-muted-foreground">Poll not available.</p>
   }
 
   const index = questionSteps.findIndex((s) => s.id === stepId)
+  const priorNote = existing?.status === 'COMPLETED' && existing.completedAt
+    ? `You previously completed this on ${formatTakenAt(existing.completedAt)}. Revisions are allowed.`
+    : null
 
   return (
-    <FlowSurface
-      config={flowConfig}
-      currentStepId={stepId}
-      isSubmitting={completeResponse.isPending}
-      onBack={() => {
-        if (index > 0) setStepId(questionSteps[index - 1]!.id)
-      }}
-      onContinue={() => {
-        if (index < questionSteps.length - 1) setStepId(questionSteps[index + 1]!.id)
-      }}
-      onComplete={async () => {
-        if (!responseId) return
-        try {
-          await completeResponse.mutateAsync()
-          toast.success('Poll completed')
-          navigate('/')
-        } catch (err) {
-          toast.error(err instanceof ApiError ? err.message : 'Could not complete poll')
-        }
-      }}
-    />
+    <div className="space-y-4">
+      {priorNote ? <p className="text-sm text-muted-foreground">{priorNote}</p> : null}
+      <FlowSurface
+        config={flowConfig}
+        currentStepId={stepId}
+        isSubmitting={completeResponse.isPending}
+        onBack={() => {
+          if (index > 0) setStepId(questionSteps[index - 1]!.id)
+        }}
+        onContinue={() => {
+          if (index < questionSteps.length - 1) setStepId(questionSteps[index + 1]!.id)
+        }}
+        onComplete={async () => {
+          if (!responseId) return
+          try {
+            await completeResponse.mutateAsync()
+            toast.success('Poll completed')
+            navigate(`/polls/${pollId}/my-response`)
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Could not complete poll')
+          }
+        }}
+      />
+    </div>
   )
 }

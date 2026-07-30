@@ -13,6 +13,48 @@ export const debatePresence = new Map<string, Set<string>>()
 const reactionBuffers = new Map<string, Map<string, number>>()
 const reactionIntervals = new Map<string, NodeJS.Timeout>()
 
+// Every open SSE connection counts as one viewer — participants and
+// audience alike (unlike debatePresence above, which only tracks confirmed
+// participants for the "online/offline" roster). Per-connection, not
+// per-campaign/user: two tabs from the same person are two viewers, same
+// as any livestream viewer count.
+export const debateViewerCounts = new Map<string, number>()
+
+export function incrementDebateViewers(debateId: string) {
+  const next = (debateViewerCounts.get(debateId) ?? 0) + 1
+  debateViewerCounts.set(debateId, next)
+  debateEvents.emit(`status:${debateId}`, { type: 'viewer_count', count: next })
+  return next
+}
+
+export function decrementDebateViewers(debateId: string) {
+  const next = Math.max(0, (debateViewerCounts.get(debateId) ?? 1) - 1)
+  if (next === 0) debateViewerCounts.delete(debateId)
+  else debateViewerCounts.set(debateId, next)
+  debateEvents.emit(`status:${debateId}`, { type: 'viewer_count', count: next })
+  return next
+}
+
+// The 1s-batched buffer above is a live-delta stream for animation — it
+// self-clears every tick and was never a running total. A viewer who loads
+// the page (or reconnects) mid-debate needs the actual cumulative count, so
+// every tick also merges its deltas into Debate.reactionCountsJson. Single
+// atomic UPDATE (jsonb_each + jsonb_object_agg), fire-and-forget so it never
+// blocks the SSE broadcast; only one interval runs per debate at a time so
+// there's no concurrent-write race on the same row.
+async function persistReactionDeltas(debateId: string, deltas: Record<string, number>) {
+  await db.$executeRawUnsafe(
+    `UPDATE "Debate" AS d
+     SET "reactionCountsJson" = COALESCE(d."reactionCountsJson", '{}'::jsonb) || (
+       SELECT jsonb_object_agg(key, COALESCE((d."reactionCountsJson"->>key)::int, 0) + (value::text)::int)
+       FROM jsonb_each($2::jsonb) AS deltas(key, value)
+     )
+     WHERE d.id = $1`,
+    debateId,
+    JSON.stringify(deltas),
+  )
+}
+
 export function bufferReaction(debateId: string, kind: string) {
   let buffer = reactionBuffers.get(debateId)
   if (!buffer) {
@@ -31,6 +73,9 @@ export function bufferReaction(debateId: string, kind: string) {
         }
         buf.clear()
         debateEvents.emit(`status:${debateId}`, { type: 'reactions', data })
+        persistReactionDeltas(debateId, data).catch((err) => {
+          console.error(`Failed to persist reaction counts for debate ${debateId}`, err)
+        })
       } else {
         const timer = reactionIntervals.get(debateId)
         if (timer) clearInterval(timer)
@@ -43,7 +88,7 @@ export function bufferReaction(debateId: string, kind: string) {
 
 export const DEBATE_INCLUDE = {
   topic: { select: { id: true, name: true, slug: true } },
-  challenge: { select: { initiatorCampaignId: true } },
+  challenge: { select: { initiatorCampaignId: true, status: true } },
   thumbnailMedia: { select: { id: true, url: true } },
   participants: {
     include: {
@@ -51,6 +96,46 @@ export const DEBATE_INCLUDE = {
     },
     orderBy: { createdAt: 'asc' as const },
   },
+}
+
+// createChallenge converts to a Debate (SCHEDULED or, for an instant
+// challenge, straight to LIVE) in the same transaction as challenge
+// creation — there is no separate "pending challenge" row, and an instant
+// debate is already LIVE the moment it's created, before the invitee has
+// even responded (they start at participant status INVITED). So "public"
+// can't just mean "status is SCHEDULED/LIVE/COMPLETED" — a still-pending
+// invite (any participant still INVITED) must stay visible only to its own
+// participants regardless of status.
+//
+// Declined vs. terminated are NOT the same thing, even though both can
+// leave Debate.status at CANCELED: a challenge every invitee declined
+// (DebateChallenge.status → 'DECLINED', set only by that all-declined path)
+// never became a real debate and must stay hidden; a debate a moderator
+// terminated via TERMINATE_EVENT (which only ever touches Debate.status,
+// never the challenge) was legitimately public before that and must remain
+// visible as a moderation-transparency record (see river-debates.test.ts's
+// "projects cancellation" case — this must not regress that).
+//
+// Used both as a Prisma where-fragment (listDebates) and mirrored at the
+// row level in assertDebateReadable (get/transcript/results) and
+// appendDebateRiverEvent's `suppressed` — keep all three in sync.
+const PUBLICLY_DISCOVERABLE_DEBATE = {
+  visibility: 'PUBLIC' as const,
+  moderationState: 'CLEAN' as const,
+  NOT: { challenge: { status: 'DECLINED' as const } },
+  participants: { none: { status: 'INVITED' as const } },
+}
+
+function isPubliclyDiscoverableDebate(debate: {
+  visibility: string
+  moderationState: string
+  challenge?: { status: string } | null
+  participants: Array<{ status: string }>
+}) {
+  return debate.visibility === 'PUBLIC'
+    && debate.moderationState === 'CLEAN'
+    && debate.challenge?.status !== 'DECLINED'
+    && !debate.participants.some((p) => p.status === 'INVITED')
 }
 
 function debateLifecycleState(status: string): RiverLifecycleState {
@@ -119,23 +204,26 @@ export async function appendDebateRiverEvent(tx: any, debate: any, eventType: st
       sourceEntityType: 'Debate',
       sourceEntityId: debate.id,
       lifecycleState,
+      // Source create time only — lifecycle refreshes must not reorder the feed.
       publishedAt: debate.createdAt,
-      sortAt: lifecycleState === 'ACTIVE'
-        ? debate.startedAt
-        : lifecycleState === 'PAST' || lifecycleState === 'CANCELED'
-          ? debate.endedAt
-          : lifecycleState === 'UPCOMING'
-            ? debate.createdAt
-            : null,
       visibility: debate.visibility === 'AUTHENTICATED' ? 'AUTHENTICATED' : 'PUBLIC',
       title,
       excerpt: debate.topic?.name ? `Topic: ${debate.topic.name}` : null,
       startsAt: debate.startAt,
       endedAt: debate.endedAt,
       topicIds: debate.topicId ? [debate.topicId] : [],
+      // Same "not actually public yet" rule as assertDebateReadable/
+      // listDebates — a debate with any still-INVITED participant, or one
+      // every invitee declined (CANCELED), must never surface in River
+      // either, regardless of Debate.status. This is the exact leak vector
+      // the read-endpoint fix alone didn't close: River projection runs
+      // through this function on every lifecycle event, independent of
+      // whoever calls GET /debates.
       suppressed:
         debate.moderationState !== 'CLEAN'
-        || (debate.visibility !== 'PUBLIC' && debate.visibility !== 'AUTHENTICATED'),
+        || (debate.visibility !== 'PUBLIC' && debate.visibility !== 'AUTHENTICATED')
+        || debate.challenge?.status === 'DECLINED'
+        || debate.participants.some((p: any) => p.status === 'INVITED'),
       payload: {
         creatorDisplayName: lifecycleState === 'ACTIVE'
           ? 'Live debate'
@@ -215,6 +303,12 @@ function toDebate(d: any) {
     currentRound: d.currentRound,
     roundEndsAt: d.roundEndsAt,
     activeSpeakerId: d.activeSpeakerId,
+    reactionCounts: d.reactionCountsJson ?? {},
+    // In-memory, not persisted — same reasoning as reactionCountsJson's own
+    // comment doesn't apply here: a viewer count resetting to 0 on server
+    // restart is fine (no viewers are connected across a restart anyway),
+    // unlike reactions which need to survive individual reconnects.
+    viewerCount: debateViewerCounts.get(d.id) ?? 0,
     version: d.version,
     participants: (d.participants ?? []).map((p: any) => ({
       campaignId: p.campaignId,
@@ -233,34 +327,72 @@ function toMessage(m: any) {
     sequence: m.sequence.toString(),
     senderId: m.senderId,
     clientId: m.clientId,
-    body: m.status === 'REMOVED' ? 'This message has been removed by a moderator' : m.body,
+    body: m.status === 'REMOVED' ? '' : m.body,
     attachmentMediaId: m.attachmentMediaId,
+    attachmentMediaUrl: m.status === 'REMOVED' ? null : m.attachmentMedia?.url ?? null,
+    attachmentMediaKind: m.status === 'REMOVED' ? null : m.attachmentMedia?.kind ?? null,
+    attachmentMediaFilename: m.status === 'REMOVED' ? null : m.attachmentMedia?.originalFilename ?? null,
+    attachmentMediaContentType: m.status === 'REMOVED' ? null : m.attachmentMedia?.contentType ?? null,
+    attachmentMediaSizeBytes: m.status === 'REMOVED' ? null : m.attachmentMedia?.sizeBytes ?? null,
     status: m.status,
     createdAt: m.createdAt,
   }
 }
 
+const MESSAGE_ATTACHMENT_INCLUDE = {
+  attachmentMedia: {
+    select: {
+      url: true,
+      kind: true,
+      originalFilename: true,
+      contentType: true,
+      sizeBytes: true,
+    },
+  },
+}
+
 export class DebateService {
   // --- Challenges ---
 
-  async listChallenges(opts: { cursor?: string; limit?: number; campaignId?: string; status?: string }) {
+  async listChallenges(
+    opts: { cursor?: string; limit?: number; campaignId?: string; status?: string },
+    viewer?: { campaignId?: string; role?: string },
+  ) {
     const limit = normalizeLimit(opts.limit)
     const cursor = decodeCursor(opts.cursor)
+    const isStaff = viewer?.role === 'ADMIN' || viewer?.role === 'MODERATOR'
+
+    // A challenge carries the same "invitation before acceptance" detail as
+    // its linked debate (initiator, invitees, proposed time) — default to
+    // "my challenges" for a non-staff caller instead of exposing every
+    // challenge platform-wide to anyone merely logged in. No frontend
+    // consumer calls this without a campaignId today, but the API itself
+    // shouldn't rely on that.
+    const scopeCampaignId = opts.campaignId ?? (isStaff ? undefined : viewer?.campaignId)
+    if (!scopeCampaignId && !isStaff) {
+      return { data: [], meta: { hasMore: false, nextCursor: null } }
+    }
+    const scopeFilter = scopeCampaignId
+      ? { OR: [{ initiatorCampaignId: scopeCampaignId }, { invitees: { some: { campaignId: scopeCampaignId } } }] }
+      : {}
 
     const challenges = await db.debateChallenge.findMany({
       where: {
+        // scopeFilter and the cursor clause each carry their own top-level
+        // OR — see listDebates' identical comment for why these can't be
+        // spread into one object.
+        AND: [
+          scopeFilter,
+          ...(cursor
+            ? [{
+                OR: [
+                  { createdAt: { lt: new Date(cursor.createdAt) } },
+                  { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
+                ],
+              }]
+            : []),
+        ],
         ...(opts.status ? { status: opts.status as any } : {}),
-        ...(opts.campaignId
-          ? { OR: [{ initiatorCampaignId: opts.campaignId }, { invitees: { some: { campaignId: opts.campaignId } } }] }
-          : {}),
-        ...(cursor
-          ? {
-              OR: [
-                { createdAt: { lt: new Date(cursor.createdAt) } },
-                { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
-              ],
-            }
-          : {}),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
@@ -448,9 +580,14 @@ export class DebateService {
     return toChallenge(challenge)
   }
 
-  async getChallenge(challengeId: string) {
+  async getChallenge(challengeId: string, viewer?: { campaignId?: string; role?: string }) {
     const challenge = await db.debateChallenge.findUnique({ where: { id: challengeId }, include: CHALLENGE_INCLUDE })
     if (!challenge) throw { statusCode: 404, message: 'Debate challenge not found' }
+    const isStaff = viewer?.role === 'ADMIN' || viewer?.role === 'MODERATOR'
+    const isParty = Boolean(viewer?.campaignId)
+      && (challenge.initiatorCampaignId === viewer!.campaignId
+        || challenge.invitees.some((i: any) => i.campaignId === viewer!.campaignId))
+    if (!isStaff && !isParty) throw { statusCode: 404, message: 'Debate challenge not found' }
     return toChallenge(challenge)
   }
 
@@ -569,24 +706,47 @@ export class DebateService {
 
   // --- Debates ---
 
-  async listDebates(opts: { cursor?: string; limit?: number; campaignId?: string; status?: string }) {
+  async listDebates(
+    opts: { cursor?: string; limit?: number; campaignId?: string; status?: string },
+    viewer?: { campaignId?: string; role?: string },
+  ) {
     const limit = normalizeLimit(opts.limit)
     const cursor = decodeCursor(opts.cursor)
+    const isStaff = viewer?.role === 'ADMIN' || viewer?.role === 'MODERATOR'
+
+    // opts.campaignId is a pure narrowing filter (e.g. "this candidate's
+    // debate history" on their profile, visited by anyone) — it must NOT by
+    // itself grant access to a debate that isn't otherwise visible. The
+    // bypass is keyed on the actual caller's own campaign (viewer), never on
+    // whichever campaignId the query happens to be scoped to.
+    const accessFilter = isStaff
+      ? {}
+      : {
+          OR: [
+            PUBLICLY_DISCOVERABLE_DEBATE,
+            ...(viewer?.campaignId ? [{ participants: { some: { campaignId: viewer.campaignId } } }] : []),
+          ],
+        }
 
     const debates = await db.debate.findMany({
       where: {
-        visibility: 'PUBLIC',
-        moderationState: 'CLEAN',
+        // accessFilter and the cursor clause each carry their own top-level
+        // OR — spreading both into one object would collide (the second
+        // silently wins), so each gets its own slot in an explicit AND
+        // instead of being flattened together.
+        AND: [
+          accessFilter,
+          ...(cursor
+            ? [{
+                OR: [
+                  { createdAt: { lt: new Date(cursor.createdAt) } },
+                  { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
+                ],
+              }]
+            : []),
+        ],
         ...(opts.status ? { status: opts.status as any } : {}),
         ...(opts.campaignId ? { participants: { some: { campaignId: opts.campaignId } } } : {}),
-        ...(cursor
-          ? {
-              OR: [
-                { createdAt: { lt: new Date(cursor.createdAt) } },
-                { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
-              ],
-            }
-          : {}),
       },
       // When scoping to a campaign (My debates), surface LIVE then SCHEDULED first.
       orderBy: opts.campaignId
@@ -612,13 +772,31 @@ export class DebateService {
     return { data: items.map(toDebate), meta: { hasMore, nextCursor } }
   }
 
-  async getDebate(debateId: string) {
-    const debate = await db.debate.findUnique({
-      where: { id: debateId, visibility: 'PUBLIC', moderationState: 'CLEAN' },
-      include: DEBATE_INCLUDE,
-    })
+  async getDebate(debateId: string, viewer?: { campaignId?: string; role?: string }) {
+    const debate = await db.debate.findUnique({ where: { id: debateId }, include: DEBATE_INCLUDE })
     if (!debate) throw { statusCode: 404, message: 'Debate not found' }
+    this.assertDebateReadable(debate, viewer)
     return toDebate(debate)
+  }
+
+  // GET routes for a debate (this, transcript, results) all have
+  // security:[] — a guest can call them too — so a debate that isn't
+  // publicly discoverable yet must 404 for anyone but its own
+  // participants/staff, exactly mirroring PollService's assertReadable for
+  // the same "guest-reachable route, owner-only content" shape.
+  private assertDebateReadable(
+    debate: {
+      visibility: string
+      moderationState: string
+      challenge?: { status: string } | null
+      participants: Array<{ campaignId: string; status: string }>
+    },
+    viewer?: { campaignId?: string; role?: string },
+  ) {
+    if (viewer?.role === 'ADMIN' || viewer?.role === 'MODERATOR') return
+    if (isPubliclyDiscoverableDebate(debate)) return
+    const isParticipant = Boolean(viewer?.campaignId) && debate.participants.some((p) => p.campaignId === viewer!.campaignId)
+    if (!isParticipant) throw { statusCode: 404, message: 'Debate not found' }
   }
 
   private async _requireConfirmedParticipant(debateId: string, campaignId: string | null | undefined) {
@@ -784,12 +962,23 @@ export class DebateService {
     return this.getDebate(debateId)
   }
 
-  async getTranscript(debateId: string, opts: { cursor?: string; limit?: number }) {
+  async getTranscript(
+    debateId: string,
+    opts: { cursor?: string; limit?: number },
+    viewer?: { campaignId?: string; role?: string },
+  ) {
     const debate = await db.debate.findUnique({
-      where: { id: debateId, visibility: 'PUBLIC', moderationState: 'CLEAN' },
-      select: { channelId: true },
+      where: { id: debateId },
+      select: {
+        channelId: true,
+        visibility: true,
+        moderationState: true,
+        challenge: { select: { status: true } },
+        participants: { select: { campaignId: true, status: true } },
+      },
     })
     if (!debate) throw { statusCode: 404, message: 'Debate not found' }
+    this.assertDebateReadable(debate, viewer)
     if (!debate.channelId) return { data: [], meta: { hasMore: false, nextCursor: null } }
 
     const limit = normalizeLimit(opts.limit)
@@ -803,6 +992,7 @@ export class DebateService {
       where: { channelId: debate.channelId, sequence: { gt: afterSequence } },
       orderBy: { sequence: 'asc' },
       take: limit + 1,
+      include: MESSAGE_ATTACHMENT_INCLUDE,
     })
 
     const hasMore = messages.length > limit
@@ -817,7 +1007,7 @@ export class DebateService {
     debateId: string,
     userId: string,
     campaignId: string | null | undefined,
-    input: { body: string; clientId?: string },
+    input: { body: string; clientId?: string; attachmentMediaId?: string },
   ) {
     const debate = await this._requireConfirmedParticipant(debateId, campaignId)
     if (debate.status !== 'LIVE') {
@@ -833,6 +1023,9 @@ export class DebateService {
     if (input.body.length > 2000) {
       throw { statusCode: 400, message: 'Message length exceeds maximum of 2000 characters' }
     }
+    if (!input.body.trim() && !input.attachmentMediaId) {
+      throw { statusCode: 400, message: 'A message or attachment is required' }
+    }
 
     if (input.clientId) {
       const existing = await db.message.findUnique({
@@ -843,6 +1036,7 @@ export class DebateService {
             clientId: input.clientId,
           },
         },
+        include: MESSAGE_ATTACHMENT_INCLUDE,
       })
       if (existing) return toMessage(existing)
     }
@@ -863,6 +1057,7 @@ export class DebateService {
               clientId: input.clientId,
             },
           },
+          include: MESSAGE_ATTACHMENT_INCLUDE,
         })
         if (existing) return existing
       }
@@ -891,7 +1086,9 @@ export class DebateService {
           senderId: userId,
           clientId: input.clientId,
           body: input.body,
+          attachmentMediaId: input.attachmentMediaId,
         },
+        include: MESSAGE_ATTACHMENT_INCLUDE,
       })
     })
 
@@ -1020,9 +1217,13 @@ export class DebateService {
     return { status: 'ok' }
   }
 
-  async getResults(debateId: string) {
-    const debate = await db.debate.findUnique({ where: { id: debateId }, include: { participants: true } })
+  async getResults(debateId: string, viewer?: { campaignId?: string; role?: string }) {
+    const debate = await db.debate.findUnique({
+      where: { id: debateId },
+      include: { participants: true, challenge: { select: { status: true } } },
+    })
     if (!debate) throw { statusCode: 404, message: 'Debate not found' }
+    this.assertDebateReadable(debate, viewer)
 
     const votes = await db.debateAudienceVote.findMany({ where: { debateId } })
     const total = votes.length

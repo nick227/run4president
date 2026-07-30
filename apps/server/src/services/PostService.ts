@@ -1,8 +1,7 @@
 import { randomUUID } from 'crypto'
-import { db } from '@project/db'
+import { db, RIVER_CONSUMER } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
 
-const RIVER_CONSUMER = 'RIVER'
 const PROJECTABLE_VISIBILITIES = new Set(['PUBLIC', 'AUTHENTICATED'])
 const BLOG_CATEGORY_GROUP_SLUG = 'blog-categories'
 const ADMIN_ONLY_CATEGORY_SLUG = 'blog-announcements'
