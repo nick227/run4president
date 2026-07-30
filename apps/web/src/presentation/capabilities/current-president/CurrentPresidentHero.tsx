@@ -1,4 +1,4 @@
-import { Landmark } from 'lucide-react'
+import { ArrowRight, Crown, Landmark } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { CandidateIdentityBlock } from '@/presentation/capabilities/candidate-identity/CandidateIdentityBlock'
 import { Badge } from '@/presentation/ui/layout/Badge'
@@ -23,7 +23,7 @@ export function CurrentPresidentHero() {
   const campaign = useCandidateQuery(data?.campaignId ?? '')
 
   if (president.isLoading) {
-    return <Skeleton className="h-32 w-full" />
+    return <Skeleton className="h-52 w-full" />
   }
 
   if (!data) {
@@ -59,36 +59,62 @@ export function CurrentPresidentHero() {
   return (
     <Link
       to={candidate ? `/${candidate.handle}` : `/campaigns/${data.campaignId}`}
-      className="block rounded-lg border bg-accent/30 p-4 space-y-3 hover:bg-accent/50 transition-colors"
+      className="group relative block overflow-hidden rounded-lg border border-primary/25 bg-surface shadow-sm transition-[border-color,background-color,transform] hover:border-primary/50 hover:bg-accent/30 active:scale-[0.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="flex items-center justify-between gap-2">
-        <p className="micro" aria-hidden="true">
-          Current President
-        </p>
-        <Badge tone={data.isProvisional ? 'warning' : 'success'}>
-          {data.isProvisional ? 'Term in progress' : 'Certified'}
-        </Badge>
+      <div className="h-1 bg-primary" aria-hidden="true" />
+      <div className="space-y-4 p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
+              <Crown size={16} strokeWidth={2} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="micro text-foreground">Current President</p>
+              <p className="text-xs text-muted-foreground">Office of the Presidency</p>
+            </div>
+          </div>
+          <Badge tone={data.isProvisional ? 'warning' : 'success'} className="shrink-0">
+            {data.isProvisional ? 'Term in progress' : 'Certified'}
+          </Badge>
+        </div>
+
+        {candidate ? (
+          <CandidateIdentityBlock
+            name={candidate.publicName}
+            handle={candidate.handle}
+            status={candidate.status}
+            eyebrow="President of Run For President"
+            showStatus={false}
+            verificationStatus={candidate.verificationStatus}
+            portraitUrl={candidate.portraitMediaUrl}
+            location={candidate.location}
+            size="lg"
+          />
+        ) : (
+          <Skeleton className="h-16 w-full" />
+        )}
+
+        {candidate?.slogan ? (
+          <blockquote className="line-clamp-2 border-l-2 border-primary pl-3 text-sm font-medium leading-relaxed text-foreground">
+            “{candidate.slogan}”
+          </blockquote>
+        ) : null}
+
+        <div className="flex flex-col gap-2 border-t pt-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            {formatDate(data.termStart)} – {formatDate(data.termEnd)} · {data.voteCount} vote
+            {data.voteCount === 1 ? '' : 's'} leading · {data.termTotalVotes} cast
+          </p>
+          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary">
+            View presidential profile
+            <ArrowRight
+              size={14}
+              className="transition-transform group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
+          </span>
+        </div>
       </div>
-
-      {candidate ? (
-        <CandidateIdentityBlock
-          name={candidate.publicName}
-          handle={candidate.handle}
-          status={candidate.status}
-          verificationStatus={candidate.verificationStatus}
-          portraitUrl={candidate.portraitMediaUrl}
-          location={candidate.location}
-          size="lg"
-        />
-      ) : (
-        <Skeleton className="h-12 w-full" />
-      )}
-
-      <p className="text-xs text-muted-foreground">
-        Term: {formatDate(data.termStart)} – {formatDate(data.termEnd)} · {data.voteCount} vote
-        {data.voteCount === 1 ? '' : 's'} leading · {data.termTotalVotes} vote
-        {data.termTotalVotes === 1 ? '' : 's'} cast
-      </p>
     </Link>
   )
 }

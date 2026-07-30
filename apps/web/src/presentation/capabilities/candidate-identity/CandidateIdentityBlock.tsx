@@ -26,6 +26,8 @@ type CandidateIdentityBlockProps = {
   name: string
   handle: string
   status: string
+  eyebrow?: string
+  showStatus?: boolean
   verificationStatus?: string
   portraitUrl?: string | null
   location?: string | null
@@ -43,6 +45,8 @@ export function CandidateIdentityBlock({
   name,
   handle,
   status,
+  eyebrow = 'Candidate for President',
+  showStatus = true,
   verificationStatus,
   portraitUrl,
   location,
@@ -94,7 +98,7 @@ export function CandidateIdentityBlock({
       <div className="min-w-0 space-y-1">
         {isHero ? (
           <p className="micro" aria-hidden="true">
-            Candidate for President
+            {eyebrow}
           </p>
         ) : null}
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -118,7 +122,7 @@ export function CandidateIdentityBlock({
           {location ? <span>· {location}</span> : null}
           {showParty ? <span>· {partyEl}</span> : null}
         </div>
-        <Badge tone={statusTone}>{statusLabel}</Badge>
+        {showStatus ? <Badge tone={statusTone}>{statusLabel}</Badge> : null}
       </div>
     </div>
   )
