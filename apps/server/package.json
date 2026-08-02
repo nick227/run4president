@@ -16,27 +16,27 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fastify/cookie": "^9.0.0",
-    "@fastify/cors": "^9.0.0",
-    "@fastify/static": "^7.0.0",
-    "@fastify/swagger": "^8.0.0",
-    "@fastify/swagger-ui": "^3.0.0",
+    "@fastify/cookie": "^11.1.2",
+    "@fastify/cors": "^11.3.0",
+    "@fastify/static": "^10.1.2",
+    "@fastify/swagger": "^9.8.1",
+    "@fastify/swagger-ui": "^6.1.1",
     "@project/db": "workspace:*",
-    "bcryptjs": "^2.4.3",
+    "bcryptjs": "^3.0.3",
     "dotenv": "^17.0.0",
-    "fastify": "^4.0.0",
+    "fastify": "^5.10.0",
     "fastify-openapi-glue": "^4.0.0",
-    "js-yaml": "^4.0.0",
+    "js-yaml": "^5.2.2",
     "tsx": "^4.0.0"
   },
   "devDependencies": {
-    "@apidevtools/swagger-parser": "^10.0.0",
-    "@types/bcryptjs": "^2.4.0",
+    "@apidevtools/swagger-parser": "^12.1.0",
+    "@types/bcryptjs": "^3.0.0",
     "@types/js-yaml": "^4.0.0",
-    "@types/node": "^20.0.0",
+    "@types/node": "^26.1.2",
     "ajv": "^8.0.0",
     "ajv-formats": "^3.0.0",
-    "typescript": "^5.0.0",
-    "vitest": "^2.0.0"
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
   }
 }
