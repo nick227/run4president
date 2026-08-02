@@ -32,7 +32,9 @@
     "river:rebuild-polls": "tsx scripts/river-worker.ts rebuild-polls",
     "river:replay-poll-failures": "tsx scripts/river-worker.ts replay-poll-failures",
     "river:rebuild-debates": "tsx scripts/river-worker.ts rebuild-debates",
-    "river:replay-debate-failures": "tsx scripts/river-worker.ts replay-debate-failures"
+    "river:replay-debate-failures": "tsx scripts/river-worker.ts replay-debate-failures",
+    "river:rebuild-contests": "tsx scripts/river-worker.ts rebuild-contests",
+    "river:replay-contest-failures": "tsx scripts/river-worker.ts replay-contest-failures"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.0",

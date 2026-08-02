@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { db } from '@project/db'
-import { buildTestApp, asAuth, testAdminUserId, testOtherUserId, testUserId } from '../helpers'
+import { buildTestApp, asAuth, expectPublicReadMatrix, testAdminUserId, testOtherUserId, testUserId } from '../helpers'
 
 const app = buildTestApp()
 
@@ -387,14 +387,19 @@ describe('simple poll builder (inline, self-authored questions)', () => {
 
     await app.inject({ method: 'POST', url: `/polls/${poll.id}/publish`, headers: asAuth(testUserId) })
 
-    const anonRead = await app.inject({ method: 'GET', url: `/polls/${poll.id}` })
-    expect(anonRead.statusCode).toBe(404)
-    const memberRead = await app.inject({ method: 'GET', url: `/polls/${poll.id}`, headers: asAuth(testOtherUserId) })
-    expect(memberRead.statusCode, memberRead.body).toBe(200)
+    await expectPublicReadMatrix({
+      app,
+      collectionUrl: '/polls',
+      detailUrl: (id) => `/polls/${id}`,
+      authenticatedHeaders: asAuth(testOtherUserId),
+      records: [{
+        id: poll.id,
+        inAnonymousCollection: false,
+        anonymousDetailStatus: 404,
+        authenticatedDetailStatus: 200,
+      }],
+    })
 
-    const anonList = await app.inject({ method: 'GET', url: '/polls' })
-    expect(anonList.statusCode).toBe(200)
-    expect(anonList.json().data.some((p: any) => p.id === poll.id)).toBe(false)
     const memberList = await app.inject({ method: 'GET', url: '/polls', headers: asAuth(testOtherUserId) })
     expect(memberList.json().data.some((p: any) => p.id === poll.id)).toBe(true)
   })

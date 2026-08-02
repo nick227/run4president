@@ -16,14 +16,24 @@ import { CandidatePollAnswers } from '@/presentation/capabilities/candidate-poll
 import { CandidateCreatedPolls } from '@/presentation/capabilities/candidate-activity/CandidateCreatedPolls'
 import { CandidateDebates } from '@/presentation/capabilities/candidate-activity/CandidateDebates'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
+import { CandidateContests } from '@/presentation/capabilities/candidate-contests/CandidateContests'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
+import { candidateProfilePath } from '@/domain/entities/candidate/candidate.links'
+import { NotFoundComposition } from '@/presentation/compositions/not-found/NotFoundComposition'
+import { useCanonicalRoute } from '@/app/routing/useCanonicalRoute'
 
 export function CandidateHeadquartersComposition() {
   const { handle } = useParams<{ handle: string }>()
   const location = useLocation()
   const campaign = useCandidateByHandleQuery(handle ?? '')
   const me = useCurrentUserQuery()
+  useCanonicalRoute('discover.candidate', { handle: handle ?? '' }, Boolean(handle))
 
   const raw = campaign.data?.data
+  const isOwnProfile = Boolean(raw?.ownerId && raw.ownerId === me.data?.data?.id)
+  usePageBreadcrumbs(isOwnProfile
+    ? [{ label: 'Me', to: '/me' }, { label: raw?.publicName ?? 'Public profile' }]
+    : [{ label: 'Discover', to: '/discover' }, { label: 'Candidates', to: '/discover' }, { label: raw?.publicName ?? 'Candidate' }])
   const eligibility = useVoteEligibilityQuery(raw?.id ?? '', { enabled: Boolean(raw?.id) })
   if (!raw && !campaign.isLoading) {
     return <p className="text-muted-foreground">Campaign not found.</p>
@@ -93,6 +103,11 @@ export function CandidateHeadquartersComposition() {
           ) : undefined,
         extraSections: [
           {
+            id: 'contests',
+            title: 'Elections and community votes',
+            content: <CandidateContests campaignId={candidate.id} />,
+          },
+          {
             id: 'posts',
             title: undefined,
             content: <ProfilePostFeed campaignId={candidate.id} isOwner={caps?.isOwner} />,
@@ -147,5 +162,15 @@ export function LegacyCampaignRedirectComposition() {
     return <p className="text-sm text-muted-foreground">Campaign not found.</p>
   }
 
-  return <Navigate to={`/${campaign.data.data.handle}`} replace />
+  return <Navigate to={candidateProfilePath(campaign.data.data.handle)} replace />
+}
+
+/** Resolves only a real historical handle; unknown root paths remain 404s. */
+export function LegacyHandleRedirectComposition() {
+  const { handle = '' } = useParams<{ handle: string }>()
+  const campaign = useCandidateByHandleQuery(handle)
+
+  if (campaign.isLoading) return <p className="text-sm text-muted-foreground">Resolving profile…</p>
+  if (!campaign.data?.data) return <NotFoundComposition />
+  return <Navigate to={candidateProfilePath(campaign.data.data.handle)} replace />
 }

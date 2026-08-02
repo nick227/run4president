@@ -6,7 +6,9 @@
 
 Support the full product with a small number of durable frontend architectures. Product breadth is expressed through domain configuration, presentation capabilities and named compositions, not route-specific pages or copied components.
 
-## Six surfaces
+## Extensible surface system
+
+A surface is a reusable interaction shell with its own behavioral contract. It may be full-page, embedded, modal, overlay, or composed into a larger workspace. The vocabulary is intentionally extensible: a new surface requires a distinct reusable contract, not a route or a fixed numeric slot.
 
 ### Collection
 
@@ -84,6 +86,10 @@ Used for direct messaging and live debate. Owns lifecycle integration, real-time
 
 Owns device media acquisition: permissions, camera, microphone, recording, playback, trimming, upload and recovery.
 
+### Vote/Response Overlay
+
+Owns a focused lightweight response and its confirmation, submission, error, permission, and completion behavior. It is appropriate for a simple single-choice ballot or similarly bounded response; multi-step or branching participation remains a Flow.
+
 ## Named compositions
 
 Compositions are product experiences assembled from surfaces and capabilities. The list is open-ended.
@@ -105,6 +111,16 @@ Examples:
 - river-worker-monitoring
 
 A route may deserve a product name without becoming a new generic surface.
+
+## Shared navigation context
+
+The application shell owns site-wide breadcrumbs. A metadata-only route manifest provides stable `RouteId`, `SectionId`, canonical patterns, access baselines, and static breadcrumb ancestry; compositions contribute loaded names and intermediate context through `usePageBreadcrumbs`. Directories register active categories or filters; Records register their parent collection, category where applicable, and immutable item label; nested Forms and Flows append their action such as Manage, Vote, or My response. Compatibility aliases are kept in a separate redirect registry and never participate in navigation, breadcrumbs, or canonical link generation.
+
+Category discovery uses durable routes rather than scroll targets or opaque query-only navigation when a category has an independently useful Collection. For example, election categories resolve at `/elections/categories/:categorySlug`, and election Records link their category crumb back to that Collection.
+
+Public link generation uses `routePath(RouteId, params)` rather than route literals. The canonical Vote resources are `/vote`, `/elections`, `/community-votes`, `/polls`, and `/results`; internal `/contests/*` terminology remains an API and persistence concern only.
+
+Global navigation is organized around five stable user goals rather than entity types: Home, Discover, Vote, Inbox, and Me. Stories are a Home feed format; candidates, parties, and debates live under Discover; presidential voting, elections, polls, and results live under Vote. Entity types remain separate Collections and Records beneath those parents. Desktop exposes creation as a secondary menu, while mobile reserves the bottom bar for the same five goals. Section navigation and breadcrumbs carry the hierarchy below the global level.
 
 ## Folder structure
 
@@ -311,6 +327,7 @@ Likely generic surface roots:
 - `FlowSurface`
 - `SessionSurface`
 - `CaptureSurface`
+- `VoteResponseOverlay`
 
 Supporting application capabilities should be organized by behavior rather than in a flat components folder.
 
@@ -324,7 +341,7 @@ Before adding a component or surface, answer:
 4. Will another route need the same behavior?
 5. Does it duplicate authorization, validation, loading, draft, or real-time handling?
 
-A seventh surface requires explicit architecture review.
+A new surface requires architecture review demonstrating a distinct reusable behavioral contract. A new route, entity, or visual arrangement alone is not sufficient.
 
 ## Configuration boundaries
 

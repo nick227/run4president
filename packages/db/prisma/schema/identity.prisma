@@ -52,6 +52,12 @@ model User {
   partyMemberships           PartyMembership[]
   candidateVotes             CandidateVote[]           @relation("VoterCandidateVotes")
   electionBallots            ElectionBallot[]
+  electionOfficesCreated     ElectionOffice[]          @relation("ElectionOfficeCreator")
+  contestsCreated            Contest[]                 @relation("ContestCreator")
+  contestsCertified          Contest[]                 @relation("ContestCertifier")
+  contestElectorates         ContestElector[]
+  contestBallots             ContestBallot[]
+  contestResultsFinalized    ContestResultSnapshot[]   @relation("ContestResultFinalizer")
   pollResponses              PollResponse[]
   conversationsAsParticipant ConversationParticipant[]
   messagesSent               Message[]

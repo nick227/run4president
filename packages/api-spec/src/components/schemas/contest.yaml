@@ -1,0 +1,237 @@
+ElectionOfficeSummary:
+  type: object
+  required: [id, title, slug, scopeType, seatCount]
+  properties:
+    id: { type: string }
+    title: { type: string }
+    slug: { type: string }
+    description: { type: string, nullable: true }
+    scopeType: { type: string, enum: [PLATFORM, PARTY, COUNTRY, REGION, COMMUNITY, ORGANIZATION, OTHER] }
+    scopeRefId: { type: string, nullable: true }
+    countryCode: { type: string, nullable: true }
+    seatCount: { type: integer }
+
+ContestViewerState:
+  type: object
+  required: [canVote, hasVoted, canSelfNominate, isCreator]
+  properties:
+    canVote: { type: boolean }
+    hasVoted: { type: boolean }
+    canSelfNominate: { type: boolean }
+    isCreator: { type: boolean }
+    ineligibilityCode: { type: string, nullable: true }
+
+Contest:
+  type: object
+  required: [id, creatorUserId, kind, title, slug, origin, visibility, status, categoryTopicId, category, electorateType, ballotMethod, maxSelections, selfNominationEnabled, quorum, nominationStartAt, nominationEndAt, votingStartAt, votingEndAt, reviewEndsAt, resultState, methodologyVersion, policyVersion, assuranceTier, version, createdAt, updatedAt]
+  properties:
+    id: { type: string }
+    creatorUserId: { type: string }
+    kind: { type: string, enum: [OFFICE_ELECTION, PREFERENCE, AWARD, RANKING] }
+    title: { type: string }
+    slug: { type: string }
+    description: { type: string, nullable: true }
+    origin: { type: string, enum: [PLATFORM, COMMUNITY_CREATED, VERIFIED_ORGANIZATION] }
+    visibility: { type: string, enum: [PUBLIC, UNLISTED, PRIVATE] }
+    status: { type: string, enum: [DRAFT, NOMINATIONS_SCHEDULED, NOMINATIONS_OPEN, QUALIFICATION, VOTING_SCHEDULED, OPEN, UNDER_REVIEW, FINALIZED, CERTIFIED, CANCELED, ARCHIVED] }
+    electorateType: { type: string, enum: [ALL_LOGGED_IN_USERS, PARTY_MEMBERS] }
+    categoryTopicId: { type: string }
+    category:
+      type: object
+      required: [id, slug, name]
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+    electoratePartyId: { type: string, nullable: true }
+    membershipCutoffAt: { type: string, format: date-time, nullable: true }
+    ballotMethod: { type: string, enum: [SINGLE_CHOICE, APPROVAL, RANKED] }
+    maxSelections: { type: integer }
+    selfNominationEnabled: { type: boolean }
+    quorum: { type: integer }
+    nominationStartAt: { type: string, format: date-time }
+    nominationEndAt: { type: string, format: date-time }
+    votingStartAt: { type: string, format: date-time }
+    votingEndAt: { type: string, format: date-time }
+    reviewEndsAt: { type: string, format: date-time }
+    termStartsAt: { type: string, format: date-time, nullable: true }
+    termEndsAt: { type: string, format: date-time, nullable: true }
+    resultState: { type: string, enum: [LIVE_PROVISIONAL, DELAYED_PROVISIONAL, UNDER_REVIEW, ADJUSTED, CERTIFIED, ARCHIVED] }
+    methodologyVersion: { type: string }
+    policyVersion: { type: string }
+    assuranceTier: { type: string, enum: [LOW, STANDARD, ELEVATED, HIGH] }
+    version: { type: integer }
+    publishedAt: { type: string, format: date-time, nullable: true }
+    office:
+      type: object
+      allOf: [{ $ref: './contest.yaml#/ElectionOfficeSummary' }]
+      nullable: true
+    optionCount: { type: integer }
+    eligibleOptionCount: { type: integer }
+    ballotCount: { type: integer }
+    viewer:
+      type: object
+      allOf: [{ $ref: './contest.yaml#/ContestViewerState' }]
+      nullable: true
+    createdAt: { type: string, format: date-time }
+    updatedAt: { type: string, format: date-time }
+
+CreateContestInput:
+  type: object
+  required: [kind, categoryTopicId, title, slug, electorateType, nominationStartAt, nominationEndAt, votingStartAt, votingEndAt, reviewEndsAt]
+  properties:
+    kind: { type: string, enum: [OFFICE_ELECTION, PREFERENCE, AWARD, RANKING] }
+    categoryTopicId: { type: string }
+    title: { type: string, minLength: 3, maxLength: 120 }
+    slug: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }
+    description: { type: string, maxLength: 5000 }
+    visibility: { type: string, enum: [PUBLIC, UNLISTED, PRIVATE], default: PUBLIC }
+    officeTitle: { type: string, minLength: 2, maxLength: 100 }
+    officeSlug: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }
+    officeDescription: { type: string, maxLength: 5000 }
+    scopeType: { type: string, enum: [PLATFORM, PARTY, COUNTRY, REGION, COMMUNITY, ORGANIZATION, OTHER] }
+    scopeRefId: { type: string }
+    countryCode: { type: string, minLength: 2, maxLength: 2 }
+    electorateType: { type: string, enum: [ALL_LOGGED_IN_USERS, PARTY_MEMBERS] }
+    electoratePartyId: { type: string }
+    membershipCutoffAt: { type: string, format: date-time }
+    selfNominationEnabled: { type: boolean, default: false }
+    quorum: { type: integer, minimum: 1, default: 1 }
+    nominationStartAt: { type: string, format: date-time }
+    nominationEndAt: { type: string, format: date-time }
+    votingStartAt: { type: string, format: date-time }
+    votingEndAt: { type: string, format: date-time }
+    reviewEndsAt: { type: string, format: date-time }
+    termStartsAt: { type: string, format: date-time }
+    termEndsAt: { type: string, format: date-time }
+
+UpdateContestInput:
+  type: object
+  required: [version]
+  properties:
+    version: { type: integer }
+    title: { type: string, minLength: 3, maxLength: 120 }
+    description: { type: string, nullable: true, maxLength: 5000 }
+    visibility: { type: string, enum: [PUBLIC, UNLISTED, PRIVATE] }
+    electorateType: { type: string, enum: [ALL_LOGGED_IN_USERS, PARTY_MEMBERS] }
+    electoratePartyId: { type: string, nullable: true }
+    membershipCutoffAt: { type: string, format: date-time, nullable: true }
+    selfNominationEnabled: { type: boolean }
+    quorum: { type: integer, minimum: 1 }
+    nominationStartAt: { type: string, format: date-time }
+    nominationEndAt: { type: string, format: date-time }
+    votingStartAt: { type: string, format: date-time }
+    votingEndAt: { type: string, format: date-time }
+    reviewEndsAt: { type: string, format: date-time }
+    termStartsAt: { type: string, format: date-time, nullable: true }
+    termEndsAt: { type: string, format: date-time, nullable: true }
+
+ContestOption:
+  type: object
+  required: [id, contestId, source, optionType, admissionStatus, consentStatus, label, sourceSnapshot, createdAt, updatedAt]
+  properties:
+    id: { type: string }
+    contestId: { type: string }
+    campaignId: { type: string, nullable: true }
+    source: { type: string, enum: [CREATOR, SELF_NOMINATION, THIRD_PARTY] }
+    optionType: { type: string, enum: [CAMPAIGN, CATALOG_ITEM, LOCAL_ENTRY] }
+    admissionStatus: { type: string, enum: [PROPOSED, ELIGIBLE, REJECTED, WITHDRAWN] }
+    consentStatus: { type: string, enum: [NOT_REQUIRED, PENDING, ACCEPTED, DECLINED] }
+    label: { type: string }
+    description: { type: string, nullable: true }
+    sourceSnapshot: { type: object, additionalProperties: true }
+    ballotOrder: { type: integer, nullable: true }
+    consentedAt: { type: string, format: date-time, nullable: true }
+    acceptedAt: { type: string, format: date-time, nullable: true }
+    withdrawnAt: { type: string, format: date-time, nullable: true }
+    createdAt: { type: string, format: date-time }
+    updatedAt: { type: string, format: date-time }
+
+CreateContestOptionInput:
+  type: object
+  properties:
+    campaignId: { type: string }
+    optionType: { type: string, enum: [CAMPAIGN, LOCAL_ENTRY], default: CAMPAIGN }
+    label: { type: string, minLength: 1, maxLength: 160 }
+    source: { type: string, enum: [CREATOR, THIRD_PARTY], default: CREATOR }
+    description: { type: string, maxLength: 2000 }
+
+ContestOptionCommandInput:
+  type: object
+  properties:
+    reason: { type: string, maxLength: 1000 }
+
+CastContestBallotInput:
+  type: object
+  required: [contestOptionId, requestId]
+  properties:
+    contestOptionId: { type: string }
+    requestId: { type: string }
+
+ContestBallot:
+  type: object
+  required: [id, contestId, voterId, status, assuranceTier, policyVersion, castAt]
+  properties:
+    id: { type: string }
+    contestId: { type: string }
+    voterId: { type: string }
+    contestOptionId: { type: string }
+    status: { type: string, enum: [CAST, QUARANTINED, REJECTED, VOIDED] }
+    assuranceTier: { type: string, enum: [LOW, STANDARD, ELEVATED, HIGH] }
+    policyVersion: { type: string }
+    castAt: { type: string, format: date-time }
+
+ContestEligibility:
+  type: object
+  required: [contestId, canVote, hasVoted]
+  properties:
+    contestId: { type: string }
+    canVote: { type: boolean }
+    hasVoted: { type: boolean }
+    ineligibilityCode: { type: string, nullable: true }
+
+ContestResultRow:
+  type: object
+  required: [contestOptionId, campaignId, label, rank, voteCount, outcome]
+  properties:
+    contestOptionId: { type: string }
+    campaignId: { type: string, nullable: true }
+    label: { type: string }
+    rank: { type: integer }
+    voteCount: { type: integer }
+    outcome: { type: string, enum: [WINNER, FINALIST, NOT_SELECTED, TIED, EXCLUDED] }
+
+ContestResults:
+  type: object
+  required: [contestId, visible, status]
+  properties:
+    contestId: { type: string }
+    visible: { type: boolean }
+    status: { type: string }
+    resultState: { type: string, nullable: true }
+    ballotsCast: { type: integer }
+    quorumMet: { type: boolean, nullable: true }
+    rows:
+      type: array
+      items: { $ref: './contest.yaml#/ContestResultRow' }
+    finalizedAt: { type: string, format: date-time, nullable: true }
+
+OfficeTerm:
+  type: object
+  required: [id, officeId, sourceContestId, contestOptionId, campaignId, startsAt, endsAt, status]
+  properties:
+    id: { type: string }
+    officeId: { type: string }
+    sourceContestId: { type: string }
+    contestOptionId: { type: string }
+    campaignId: { type: string }
+    startsAt: { type: string, format: date-time }
+    endsAt: { type: string, format: date-time }
+    status: { type: string, enum: [SCHEDULED, ACTIVE, COMPLETED, VACANT, REVOKED] }
+
+CampaignContestParticipation:
+  type: object
+  required: [contest, option]
+  properties:
+    contest: { $ref: './contest.yaml#/Contest' }
+    option: { $ref: './contest.yaml#/ContestOption' }

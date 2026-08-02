@@ -16,6 +16,7 @@ import { Input } from '@/presentation/ui/forms/Input'
 import { Textarea } from '@/presentation/ui/forms/Textarea'
 import { ApiError } from '@project/sdk'
 import { toast } from 'sonner'
+import { candidateProfilePath } from '@/domain/entities/candidate/candidate.links'
 
 type Format = 'SHORT' | 'STORY' | 'PAGE'
 type PublishPhase = 'idle' | 'uploading' | 'processing' | 'publishing'
@@ -187,7 +188,7 @@ export function PostComposerComposition({
         )
       }
       toast.success('Intro video updated')
-      navigate(captureReturnTo ?? `/${candidate.handle}`, { replace: true })
+      navigate(captureReturnTo ?? candidateProfilePath(candidate.handle), { replace: true })
     } catch (error) {
       if (uploadedMediaId) {
         await removeMedia.mutateAsync(uploadedMediaId).catch(() => undefined)
@@ -244,7 +245,7 @@ export function PostComposerComposition({
           introVideoMediaId,
         })
         toast.success('Intro video updated')
-        navigate(captureReturnTo ?? `/${candidate.handle}`, { replace: true })
+        navigate(captureReturnTo ?? candidateProfilePath(candidate.handle), { replace: true })
         return
       }
 

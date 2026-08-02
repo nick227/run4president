@@ -64,6 +64,7 @@ model Topic {
   riverItemTopics  RiverItemTopic[]
   debateChallenges DebateChallenge[]
   debates          Debate[]
+  contests         Contest[]
 
   @@index([parentId])
 }

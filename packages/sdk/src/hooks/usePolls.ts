@@ -115,7 +115,7 @@ export function usePollBySlug(slug: string) {
   })
 }
 
-export function useMyPollResponse(pollId: string) {
+export function useMyPollResponse(pollId: string, enabled = true) {
   return useQuery({
     queryKey: ['poll-response', pollId, 'me'],
     queryFn: async () => {
@@ -125,7 +125,7 @@ export function useMyPollResponse(pollId: string) {
       if (error) throwApiError(response.status, error)
       return data!
     },
-    enabled: Boolean(pollId),
+    enabled: Boolean(pollId) && enabled,
   })
 }
 

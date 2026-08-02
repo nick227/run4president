@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus, X } from 'lucide-react'
 import { CollectionSurface } from '@/presentation/surfaces/collection/CollectionSurface'
 import { buildRiverCollectionConfig } from '@/presentation/entity-configs/river/river.collection'
@@ -13,10 +14,29 @@ import { RiverDiscoveryShelves } from '@/presentation/capabilities/river-discove
 import { CurrentPresidentHero } from '@/presentation/capabilities/current-president/CurrentPresidentHero'
 import { Button } from '@/presentation/ui/forms/Button'
 import type { Post } from '@/domain/entities/post/post.model'
+import { FilterChips, type FilterChipOption } from '@/presentation/ui/navigation/FilterChips'
+import { RIVER_RENDER_KIND } from '@/domain/entities/river-item/river-item.kinds'
+
+type FeedFilter = 'stories' | 'polls' | 'debates'
+const feedFilters: readonly FilterChipOption<FeedFilter>[] = [
+  { label: 'All' },
+  { label: 'Stories', value: 'stories' },
+  { label: 'Polls', value: 'polls' },
+  { label: 'Debates', value: 'debates' },
+]
 
 export function RiverComposition() {
+  const [params, setParams] = useSearchParams()
+  const requestedFilter = params.get('feed')
+  const feedFilter = feedFilters.find((item) => item.value === requestedFilter)?.value
   const [isComposing, setIsComposing] = useState(false)
-  const river = useRiverQuery()
+  const river = useRiverQuery(feedFilter === 'stories'
+    ? { renderKind: RIVER_RENDER_KIND.postStory }
+    : feedFilter === 'polls'
+      ? { sourceEntityType: 'Poll' }
+      : feedFilter === 'debates'
+        ? { sourceEntityType: 'Debate' }
+        : undefined)
   const candidateDirectory = useCandidateDirectoryQuery({ status: 'ACTIVE' })
   const storyDirectory = useStoryDirectoryQuery()
   const config = buildRiverCollectionConfig()
@@ -33,9 +53,14 @@ export function RiverComposition() {
       <header className="page-header">
         <div className="space-y-1">
           <h1 className="h1">Home</h1>
-          <p className="text-sm text-muted-foreground">Campaign updates and civic activity from across the network.</p>
         </div>
-        <div className="page-header-actions">
+      </header>
+
+      <CurrentPresidentHero />
+
+      <FilterChips label="Filter Home feed" options={feedFilters} value={feedFilter} onChange={(next) => setParams(next ? { feed: next } : {})} />
+
+        <div className="compose-actions">
           <Button
             type="button"
             variant={isComposing ? 'ghost' : 'default'}
@@ -45,9 +70,6 @@ export function RiverComposition() {
             {isComposing ? 'Close composer' : 'New post'}
           </Button>
         </div>
-      </header>
-
-      <CurrentPresidentHero />
 
       {isComposing ? (
         <PostComposerComposition
@@ -66,7 +88,7 @@ export function RiverComposition() {
         hasMore={river.hasNextPage}
         onLoadMore={() => river.fetchNextPage()}
         errorMessage={river.error ? 'Could not load your home feed.' : null}
-        interlude={{
+        interlude={feedFilter ? undefined : {
           afterIndex: 2,
           content: (
             <RiverDiscoveryShelves

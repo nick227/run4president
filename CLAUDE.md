@@ -39,17 +39,17 @@ Read this file first in every session. It records what's been built, which phase
 
 **Deviation from default — PostgreSQL, not MySQL.** Switched after developer schema review (2026-07-27): partial unique indexes (needed for "one active PartyMembership per user" and similar one-current-row invariants), richer JSON querying, and better concurrency semantics for append-only/current-row patterns used throughout this schema (Position, PollAnswer, RankingSnapshot). Decided now, before any migration exists, since switching later is materially harder.
 
-**Deviation — frontend is six-surface architecture, not factory flat `pages/`.** `docs/04_FRONTEND_ARCHITECTURE.md` is the source of truth. `apps/web/src` is layered as `app/`, `domain/`, `application/`, `infrastructure/`, `presentation/{surfaces,entity-configs,compositions,capabilities,ui}/`. Routes select compositions; compositions configure surfaces via typed props. Generic surfaces never import entity-configs. Factory `pnpm pages:generate` is **disabled** (`scripts/generate-pages.ts` exits 1) so it cannot recreate one-route-per-operation stubs.
+**Deviation — frontend uses an extensible surface architecture, not factory flat `pages/`.** `docs/04_FRONTEND_ARCHITECTURE.md` is the source of truth. `apps/web/src` is layered as `app/`, `domain/`, `application/`, `infrastructure/`, `presentation/{surfaces,entity-configs,compositions,capabilities,ui}/`. Routes select compositions; compositions configure surfaces via typed props. Generic surfaces never import entity-configs. Factory `pnpm pages:generate` is **disabled** (`scripts/generate-pages.ts` exits 1) so it cannot recreate one-route-per-operation stubs.
 
 **Deviation — OpenAPI spec will also be split.** `10_API_EVENT_AND_DATA_CONTRACTS.md` defines a real command/event/query contract layer (idempotency keys, policy versions, domain event envelope, projection contracts) beyond the factory's default CRUD assumption. When Phase 1 reaches the OpenAPI spec, it will use `$ref` across multiple files under `packages/api-spec/paths/` and `packages/api-spec/components/` rather than one giant `openapi.yaml`, for the same file-size reason as the schema.
 
 **Non-negotiable architecture rules (from `00_README.md`, `04_FRONTEND_ARCHITECTURE.md`) — apply from Phase 3 onward:**
-- Exactly six reusable frontend surfaces: Collection, Record, Form, Flow, Session, Capture. No seventh surface without explicit architecture review.
+- Current reusable frontend surfaces are Collection, Record, Form, Flow, Session, Capture, and Vote/Response Overlay. New surfaces require architecture review and a distinct reusable behavioral contract; the vocabulary is not numerically closed.
 - No route-specific page architecture when an existing surface can be configured through domain/presentation config instead.
 - Generic surfaces (`CollectionSurface`, `RecordSurface`, etc.) never import entity-specific configuration — config flows in as typed props from compositions.
 - One shared mutation path per domain operation — Flow, Form, compact composer, admin tools, and workers all call the same application command.
 - River reads only from the dedicated `RiverItem` projection table, populated by an idempotent worker consuming the domain event outbox — never assembled by joining source tables at read time.
-- Debate is a Session **configuration** (scheduled = Record, live = Session, archived = Record + transcript Collection), not a seventh surface. Direct messaging shares the same Session/chat infrastructure as live debate chat.
+- Debate is a Session **configuration** (scheduled = Record, live = Session, archived = Record + transcript Collection), not a separate surface contract. Direct messaging shares the same Session/chat infrastructure as live debate chat.
 
 **Decisions ratified in schema review round 1 (2026-07-27):**
 - One campaign per user stays a hard 1:1 (`Campaign.ownerId @unique`) — approved as-is. Admin override reactivates/repairs the same Campaign row rather than creating a second one; no exception table needed.

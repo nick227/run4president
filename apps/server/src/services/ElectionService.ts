@@ -1,5 +1,6 @@
 import { db } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
+import { electionVisibleWhere } from '../policies/electionVisibility'
 
 const POLICY_VERSION = 'v1'
 
@@ -162,17 +163,22 @@ export class ElectionService {
 
     const elections = await db.election.findMany({
       where: {
-        ...(opts.kind ? { kind: opts.kind as any } : {}),
-        ...(opts.partyId ? { partyId: opts.partyId } : {}),
-        ...(opts.status ? { status: opts.status as any } : {}),
-        ...(cursor
-          ? {
-              OR: [
-                { createdAt: { lt: new Date(cursor.createdAt) } },
-                { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
-              ],
-            }
-          : {}),
+        AND: [
+          electionVisibleWhere(viewerId ? { id: viewerId } : null, { kind: 'collection' }),
+          {
+            ...(opts.kind ? { kind: opts.kind as any } : {}),
+            ...(opts.partyId ? { partyId: opts.partyId } : {}),
+            ...(opts.status ? { status: opts.status as any } : {}),
+            ...(cursor
+              ? {
+                  OR: [
+                    { createdAt: { lt: new Date(cursor.createdAt) } },
+                    { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
+                  ],
+                }
+              : {}),
+          },
+        ],
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
@@ -191,13 +197,21 @@ export class ElectionService {
 
   async get(electionId: string, viewerId?: string) {
     await this._settleExpiredElections()
-    const election = await db.election.findUnique({ where: { id: electionId } })
+    const election = await db.election.findFirst({
+      where: {
+        id: electionId,
+        AND: [electionVisibleWhere(viewerId ? { id: viewerId } : null, { kind: 'detail' })],
+      },
+    })
     if (!election) throw { statusCode: 404, message: 'Election not found' }
     return toElection(election, await enrichMetrics(election, viewerId))
   }
 
   async listCandidates(electionId: string) {
-    const election = await db.election.findUnique({ where: { id: electionId }, select: { id: true } })
+    const election = await db.election.findFirst({
+      where: { id: electionId, AND: [electionVisibleWhere(null, { kind: 'detail' })] },
+      select: { id: true },
+    })
     if (!election) throw { statusCode: 404, message: 'Election not found' }
 
     const candidates = await db.electionCandidate.findMany({
@@ -285,7 +299,12 @@ export class ElectionService {
   // longer creates those rows for presidential terms either.
   async getResults(electionId: string, viewerId?: string) {
     await this._settleExpiredElections()
-    const election = await db.election.findUnique({ where: { id: electionId } })
+    const election = await db.election.findFirst({
+      where: {
+        id: electionId,
+        AND: [electionVisibleWhere(viewerId ? { id: viewerId } : null, { kind: 'detail' })],
+      },
+    })
     if (!election) throw { statusCode: 404, message: 'Election not found' }
 
     let ranked: Array<{ electionCandidateId: string; campaignId: string; voteCount: number }>

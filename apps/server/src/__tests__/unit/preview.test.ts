@@ -5,6 +5,8 @@ import {
   postToPreviewMetadata,
 } from '../../preview/adapters'
 import { shouldServeSpaHtml } from '../../preview/spaHtml'
+import { isPreviewableSpaPath } from '../../preview/resolvePreview'
+import { isKnownSpaDocumentPath, legacyCampaignId, legacyRootHandle, staticVoteRedirect } from '../../preview/registerPreview'
 
 describe('preview adapters', () => {
   const origins = { webOrigin: 'https://app.example', apiOrigin: 'https://api.example' }
@@ -135,5 +137,44 @@ describe('shouldServeSpaHtml', () => {
         headers: { accept: '*/*', 'sec-fetch-mode': 'cors' },
       } as any),
     ).toBe(false)
+  })
+})
+
+describe('candidate preview paths', () => {
+  it('recognizes the canonical handle route and legacy campaign resolver', () => {
+    expect(isPreviewableSpaPath('/candidates/alice')).toBe(true)
+    expect(isPreviewableSpaPath('/campaigns/campaign-id')).toBe(true)
+    expect(isPreviewableSpaPath('/alice')).toBe(false)
+  })
+
+  it('only treats non-reserved root segments as possible legacy handles', () => {
+    expect(legacyRootHandle('/alice-for-office')).toBe('alice-for-office')
+    expect(legacyRootHandle('/vote')).toBeNull()
+    expect(legacyRootHandle('/results')).toBeNull()
+    expect(legacyRootHandle('/discover')).toBeNull()
+    expect(legacyRootHandle('/not/a/root')).toBeNull()
+  })
+
+  it('recognizes only the legacy campaign-id document route', () => {
+    expect(legacyCampaignId('/campaigns/campaign-id')).toBe('campaign-id')
+    expect(legacyCampaignId('/campaigns/campaign-id/posts')).toBeNull()
+    expect(legacyCampaignId('/candidates/alice')).toBeNull()
+  })
+
+  it('distinguishes real SPA routes from unknown document paths', () => {
+    expect(isKnownSpaDocumentPath('/vote/elections/categories/music')).toBe(true)
+    expect(isKnownSpaDocumentPath('/contests/contest-id/manage')).toBe(true)
+    expect(isKnownSpaDocumentPath('/candidates/alice')).toBe(true)
+    expect(isKnownSpaDocumentPath('/definitely-not-a-route/extra')).toBe(false)
+    expect(isKnownSpaDocumentPath('/not-a-real-section')).toBe(false)
+  })
+
+  it('recognizes canonical vote routes and resolves static compatibility aliases', () => {
+    expect(isKnownSpaDocumentPath('/community-votes/choice-id')).toBe(true)
+    expect(isKnownSpaDocumentPath('/elections/president/term-id')).toBe(true)
+    expect(isKnownSpaDocumentPath('/results')).toBe(true)
+    expect(staticVoteRedirect('/contests', '/contests')).toBe('/elections')
+    expect(staticVoteRedirect('/contests/new', '/contests/new?kind=AWARD')).toBe('/community-votes/new?kind=AWARD')
+    expect(staticVoteRedirect('/vote/polls', '/vote/polls')).toBe('/polls')
   })
 })

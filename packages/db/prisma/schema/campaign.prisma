@@ -47,6 +47,8 @@ model Campaign {
   posts                     Post[]
   candidateVotesReceived    CandidateVote[]           @relation("CandidateVotesReceived")
   electionCandidacies       ElectionCandidate[]
+  contestOptions            ContestOption[]
+  officeTerms               OfficeTerm[]
   rankingSnapshots          RankingSnapshot[]
   partyAffiliationHistory   PartyAffiliationHistory[]
   endorsementsReceived      Endorsement[]             @relation("EndorsedCampaign")

@@ -25,7 +25,7 @@ export type PreviewOrigins = {
 }
 
 const ENTITY_PATH =
-  /^\/(campaigns|parties|polls|debates|posts)\/([^/]+)\/?$/
+  /^\/(candidates|campaigns|parties|polls|debates|posts)\/([^/]+)\/?$/
 
 function unavailable(webOrigin: string, path: string): PreviewResolveResult {
   return { meta: genericUnavailablePreview(webOrigin, path), status: 200 }
@@ -56,9 +56,12 @@ export async function resolvePreview(
   const pagePath = `/${kind}/${id}`
 
   try {
-    if (kind === 'campaigns') {
-      const campaign = await campaignService.get(id)
-      const meta = campaignToPreviewMetadata(campaign, canonical(pagePath), origins)
+    if (kind === 'candidates' || kind === 'campaigns') {
+      const campaign = kind === 'candidates'
+        ? await campaignService.getByHandle(id)
+        : await campaignService.get(id)
+      const canonicalPath = `/candidates/${campaign.handle}`
+      const meta = campaignToPreviewMetadata(campaign, canonical(canonicalPath), origins)
       return meta ? { meta, status: 200 } : unavailable(origins.webOrigin, pagePath)
     }
 

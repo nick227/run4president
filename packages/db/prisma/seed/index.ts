@@ -5,6 +5,7 @@ import { seedCampaigns } from './campaigns'
 import { seedParties } from './parties'
 import { seedPolls } from './polls'
 import { seedVotingBacklog } from './voting'
+import { seedContests } from './contests'
 import { seedDebates } from './debates'
 import { seedConversations } from './messaging'
 import { seedPostsAndMedia } from './posts'
@@ -66,6 +67,8 @@ async function resetDatabase() {
       "Message", "ConversationParticipant", "Conversation", "MessageChannel",
       "DebateParticipant", "Debate", "DebateChallengeInvitee", "DebateChallenge",
       "Endorsement", "Organization",
+      "OfficeTerm", "ContestResultRow", "ContestResultSnapshot", "ContestSelection",
+      "ContestBallot", "ContestElector", "ContestOption", "Contest", "ElectionOffice",
       "PartyAffiliationHistory", "PartyMembership", "Party",
       "RankingSnapshot", "ElectionVote", "ElectionBallot", "ElectionCandidate", "Election", "CandidateVote",
       "PollAnswer", "PollResponse", "PollQuestion", "Poll",
@@ -103,6 +106,9 @@ export async function runSeed() {
 
   console.log('\nVoting backlog & rankings')
   await seedVotingBacklog(users, campaignsWithParties)
+
+  console.log('\nCommunity office contests')
+  await seedContests(users, campaignsWithParties)
 
   console.log('\nDebates')
   await seedDebates(campaignsWithParties)

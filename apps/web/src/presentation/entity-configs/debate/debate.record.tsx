@@ -1,7 +1,7 @@
 import type { RecordConfig } from '@/presentation/surfaces/record/record.types'
 import type { Debate } from '@/domain/entities/debate/debate.model'
-import { Link } from 'react-router-dom'
 import { resolveMediaUrl } from '@/infrastructure/media/urls'
+import { CampaignNounLink } from '@/presentation/capabilities/campaign-noun/CampaignNounLink'
 
 export function buildDebateRecordConfig(debate: Debate): RecordConfig {
   const isLive = debate.status === 'LIVE' || debate.status === 'INTERRUPTED'
@@ -57,9 +57,7 @@ export function buildDebateRecordConfig(debate: Debate): RecordConfig {
             ) : (
               debate.participants.map((p) => (
                 <li key={p.campaignId}>
-                  <Link to={`/campaigns/${p.campaignId}`} className="text-primary hover:underline">
-                    {p.publicName ?? p.campaignId}
-                  </Link>
+                  <CampaignNounLink campaignId={p.campaignId} fallback={p.publicName ?? 'Candidate'} />
                   <span className="text-muted-foreground"> · {p.status}</span>
                 </li>
               ))

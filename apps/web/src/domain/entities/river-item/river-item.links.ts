@@ -11,6 +11,10 @@ export function riverItemHref(item: RiverItem): string {
       return `/polls/${id}`
     case 'Debate':
       return `/debates/${id}`
+    case 'Contest':
+      return item.renderPayload.contestKind === 'OFFICE_ELECTION'
+        ? `/elections/${id}`
+        : `/community-votes/${id}`
     case 'Party':
       return `/parties/${id}`
     case 'Campaign':
@@ -30,6 +34,13 @@ export function riverItemTypeLabel(item: RiverItem): string {
       return 'Poll'
     case 'Debate':
       return item.renderPayload.lifecycleState === 'PAST' ? 'Debate record' : 'Debate'
+    case 'Contest': {
+      const publicType = item.renderPayload.publicType
+      if (publicType === 'ELECTION') return 'Election'
+      if (publicType === 'RANKING') return 'Ranking'
+      if (publicType === 'AWARD') return 'Award'
+      return 'Community choice'
+    }
     case 'Party':
       return 'Party'
     case 'Campaign':

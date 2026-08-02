@@ -7,6 +7,7 @@ import {
 } from '@/application/queries/candidate.queries'
 import { mapParty, usePartiesQuery } from '@/application/queries/party.queries'
 import { FilterChips } from '@/presentation/ui/navigation/FilterChips'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
 
 const INDEPENDENT = 'independent'
 
@@ -27,6 +28,10 @@ export function CandidateDirectoryComposition() {
   const config = buildCandidateCollectionConfig()
   const items = (directory.data?.pages.flatMap((page) => page.data) ?? []).map(mapCampaignSummary)
   const partyValue = independent ? INDEPENDENT : partyId
+  const selectedParty = parties.find((party) => party.id === partyId)
+  usePageBreadcrumbs(partyValue
+    ? [{ label: 'Discover', to: '/discover' }, { label: 'Candidates', to: '/discover' }, { label: independent ? 'Independent' : selectedParty?.name ?? 'Party' }]
+    : [{ label: 'Discover', to: '/discover' }, { label: 'Candidates' }])
 
   return (
     <div className="space-y-4">

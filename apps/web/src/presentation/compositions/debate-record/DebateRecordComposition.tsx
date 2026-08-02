@@ -30,11 +30,17 @@ import { DebateModeratorToolbar } from '@/presentation/capabilities/debate-sessi
 import { ShareButton } from '@/presentation/capabilities/share/ShareButton'
 import { Card, CardContent } from '@/presentation/ui/layout/Card'
 import { Button } from '@/presentation/ui/forms/Button'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
 
 export function DebateRecordComposition() {
   const { debateId } = useParams<{ debateId: string }>()
   const query = useDebateQuery(debateId!)
   const debate = query.data?.data ? mapDebate(query.data.data) : null
+  usePageBreadcrumbs([
+    { label: 'Discover', to: '/discover' },
+    { label: 'Debates', to: '/discover/debates' },
+    { label: debate?.title || 'Debate' },
+  ])
 
   const transcriptQuery = useDebateTranscriptQuery(debateId!)
   const messages = (transcriptQuery.data?.pages.flatMap((page) => page.data) ?? []).reverse()

@@ -3,6 +3,9 @@ import { CollectionSurface } from '@/presentation/surfaces/collection/Collection
 import { useNotifications, useMarkNotificationsRead } from '@project/sdk'
 import { Button } from '@/presentation/ui/forms/Button'
 import type { CollectionConfig } from '@/presentation/surfaces/collection/collection.types'
+import { SectionNavigation } from '@/presentation/ui/navigation/SectionNavigation'
+import { routePath } from '@/app/routing/routeManifest'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
 
 type NotificationRow = {
   id: string
@@ -27,6 +30,7 @@ function relativeTime(iso: string) {
 }
 
 export function InboxComposition() {
+  usePageBreadcrumbs([{ label: 'Inbox' }])
   const navigate = useNavigate()
   const query = useNotifications()
   const markRead = useMarkNotificationsRead()
@@ -81,7 +85,9 @@ export function InboxComposition() {
   }
 
   return (
-    <CollectionSurface
+    <div className="space-y-6">
+      <SectionNavigation label="Inbox sections" items={[{ label: 'Notifications', to: routePath('inbox.index'), routeIds: ['inbox.index'] }, { label: 'Election invitations', to: routePath('inbox.invitations'), routeIds: ['inbox.invitations'] }]} />
+      <CollectionSurface
       config={config}
       items={items}
       isLoading={query.isLoading}
@@ -89,6 +95,7 @@ export function InboxComposition() {
       hasMore={query.hasNextPage}
       onLoadMore={() => query.fetchNextPage()}
       errorMessage={query.error ? 'Could not load notifications.' : null}
-    />
+      />
+    </div>
   )
 }

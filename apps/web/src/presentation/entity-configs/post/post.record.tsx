@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import type { RecordConfig } from '@/presentation/surfaces/record/record.types'
 import type { Post } from '@/domain/entities/post/post.model'
-import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { Avatar } from '@/presentation/ui/layout/Avatar'
 import { resolveMediaUrl } from '@/infrastructure/media/urls'
 import { Badge } from '@/presentation/ui/layout/Badge'
 import { PostMediaViewer } from '@/presentation/capabilities/posts/PostMediaViewer'
+import { CampaignNounLink } from '@/presentation/capabilities/campaign-noun/CampaignNounLink'
 
 export function buildPostRecordConfig(
   post: Post,
@@ -26,9 +26,7 @@ export function buildPostRecordConfig(
             />
             <div className="min-w-0 flex-1">
               {post.campaignId ? (
-                <ActionLink to={`/campaigns/${post.campaignId}`} variant="ghost" className="h-auto p-0">
-                  {post.author.displayName}
-                </ActionLink>
+                <CampaignNounLink campaignId={post.campaignId} fallback={post.author.displayName} className="font-medium" />
               ) : (
                 <p className="font-medium">{post.author.displayName}</p>
               )}

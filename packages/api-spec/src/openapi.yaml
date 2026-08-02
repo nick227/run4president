@@ -38,6 +38,8 @@ tags:
     description: Continuous candidate voting and eligibility.
   - name: elections
     description: Fixed-context elections, ballots and candidate admission.
+  - name: contests
+    description: User-created office elections, candidacy, discrete ballots, certification and terms.
   - name: rankings
     description: Day/month/year/all-time President rankings.
   - name: parties
@@ -205,6 +207,30 @@ components:
       $ref: './components/schemas/voting.yaml#/CastBallotInput'
     ElectionResults:
       $ref: './components/schemas/voting.yaml#/ElectionResults'
+    Contest:
+      $ref: './components/schemas/contest.yaml#/Contest'
+    CreateContestInput:
+      $ref: './components/schemas/contest.yaml#/CreateContestInput'
+    UpdateContestInput:
+      $ref: './components/schemas/contest.yaml#/UpdateContestInput'
+    ContestOption:
+      $ref: './components/schemas/contest.yaml#/ContestOption'
+    CreateContestOptionInput:
+      $ref: './components/schemas/contest.yaml#/CreateContestOptionInput'
+    ContestOptionCommandInput:
+      $ref: './components/schemas/contest.yaml#/ContestOptionCommandInput'
+    ContestEligibility:
+      $ref: './components/schemas/contest.yaml#/ContestEligibility'
+    CastContestBallotInput:
+      $ref: './components/schemas/contest.yaml#/CastContestBallotInput'
+    ContestBallot:
+      $ref: './components/schemas/contest.yaml#/ContestBallot'
+    ContestResults:
+      $ref: './components/schemas/contest.yaml#/ContestResults'
+    OfficeTerm:
+      $ref: './components/schemas/contest.yaml#/OfficeTerm'
+    CampaignContestParticipation:
+      $ref: './components/schemas/contest.yaml#/CampaignContestParticipation'
     CurrentPresident:
       $ref: './components/schemas/voting.yaml#/CurrentPresident'
     RankingEntry:
@@ -352,6 +378,19 @@ paths:
   /elections/{electionId}/candidates: { $ref: './paths/elections.yaml#/candidates' }
   /elections/{electionId}/ballots: { $ref: './paths/elections.yaml#/ballots' }
   /elections/{electionId}/results: { $ref: './paths/elections.yaml#/results' }
+
+  # --- user-created office contests ---
+  /contests: { $ref: './paths/contests.yaml#/collection' }
+  /contests/{contestId}: { $ref: './paths/contests.yaml#/byId' }
+  /contests/{contestId}/publish: { $ref: './paths/contests.yaml#/publish' }
+  /contests/{contestId}/options: { $ref: './paths/contests.yaml#/options' }
+  /contests/{contestId}/self-nomination: { $ref: './paths/contests.yaml#/selfNomination' }
+  /contests/{contestId}/options/{optionId}/{action}: { $ref: './paths/contests.yaml#/optionCommand' }
+  /contests/{contestId}/eligibility: { $ref: './paths/contests.yaml#/eligibility' }
+  /contests/{contestId}/ballots: { $ref: './paths/contests.yaml#/ballots' }
+  /contests/{contestId}/results: { $ref: './paths/contests.yaml#/results' }
+  /contests/{contestId}/certify: { $ref: './paths/contests.yaml#/certify' }
+  /campaigns/{campaignId}/contest-participations: { $ref: './paths/contests.yaml#/campaignParticipations' }
 
   # --- rankings ---
   /rankings/{window}: { $ref: './paths/rankings.yaml#/byWindow' }

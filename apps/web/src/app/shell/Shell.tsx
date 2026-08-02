@@ -1,42 +1,43 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { Home, Users, UserRound, ClipboardList, Landmark, LogOut, MessageSquare, BookOpen, Bell, type LucideIcon } from 'lucide-react'
-import { useLogoutCommand } from '@/application/commands/auth.commands'
+import { Link, Outlet, useLocation } from 'react-router-dom'
+import { Home, Compass, UserRound, Landmark, Bell, Plus, FileText, ClipboardList, MessageSquare, type LucideIcon } from 'lucide-react'
 import { useCurrentUserQuery } from '@/application/queries/auth.queries'
 import { useUnreadNotificationCount } from '@project/sdk'
 import { cn } from '@/presentation/ui/cn'
-import { Button } from '@/presentation/ui/forms/Button'
+import { BreadcrumbProvider, SiteBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
+import { candidateProfilePath } from '@/domain/entities/candidate/candidate.links'
+import { PRIMARY_SECTIONS, resolveSection, routePath, type SectionId } from '@/app/routing/routeManifest'
 
-type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number }
+type NavItem = { to: string; label: string; icon: LucideIcon; badge?: number; active: boolean }
+
+const sectionIcons: Record<SectionId, LucideIcon> = {
+  home: Home,
+  discover: Compass,
+  vote: Landmark,
+  inbox: Bell,
+  me: UserRound,
+}
 
 export function Shell() {
-  const logout = useLogoutCommand()
-  const navigate = useNavigate()
+  const location = useLocation()
   const me = useCurrentUserQuery()
   const isAuthenticated = Boolean(me.data?.data)
   const campaignHandle = me.data?.data?.campaignHandle
   const unread = useUnreadNotificationCount({ enabled: isAuthenticated })
   const unreadCount = unread.data?.data?.count ?? 0
 
-  const navItems: NavItem[] = [
-    { to: '/', label: 'Home', icon: Home, end: true },
-    { to: '/stories', label: 'Stories', icon: BookOpen },
-    { to: '/campaigns', label: 'Candidates', icon: Users, end: true },
-    { to: '/elections', label: 'Elections', icon: Landmark },
-    { to: '/polls', label: 'Polls', icon: ClipboardList },
-    { to: '/debates', label: 'Debates', icon: MessageSquare },
-    ...(isAuthenticated ? [{ to: '/inbox', label: 'Inbox', icon: Bell, badge: unreadCount }] : []),
-    {
-      to: isAuthenticated ? (campaignHandle ? `/${campaignHandle}` : '/onboarding') : '/login',
-      label: isAuthenticated ? 'Profile' : 'Sign in',
-      icon: UserRound,
-      end: true,
-    },
-  ]
-
-  async function handleLogout() {
-    await logout.mutateAsync()
-    navigate('/login', { replace: true })
-  }
+  const path = location.pathname
+  const ownProfilePath = campaignHandle ? candidateProfilePath(campaignHandle) : null
+  const activeSection = resolveSection(path, ownProfilePath)
+  const navItems: NavItem[] = PRIMARY_SECTIONS.map((route) => {
+    const requiresIdentity = route.section === 'inbox' || route.section === 'me'
+    return {
+      to: requiresIdentity && !isAuthenticated ? '/login' : route.path,
+      label: route.section === 'me' && !isAuthenticated ? 'Sign in' : route.label,
+      icon: sectionIcons[route.section],
+      badge: route.section === 'inbox' ? unreadCount : undefined,
+      active: activeSection === route.section,
+    }
+  })
 
   return (
     <div className="min-h-screen bg-background">
@@ -53,18 +54,16 @@ export function Shell() {
         </div>
         <div className="flex-1 space-y-1">
           {navItems.map((item) => (
-            <NavLink
+            <Link
               key={item.label}
               to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                cn(
+              aria-current={item.active ? 'page' : undefined}
+              className={cn(
                   'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.98]',
-                  isActive
+                  item.active
                     ? 'bg-accent text-accent-foreground'
                     : 'text-muted-foreground hover:text-foreground hover:bg-accent/50 active:bg-accent',
-                )
-              }
+                )}
             >
               <span className="relative">
                 <item.icon size={20} />
@@ -75,25 +74,23 @@ export function Shell() {
                 ) : null}
               </span>
               {item.label}
-            </NavLink>
+            </Link>
           ))}
         </div>
-        {isAuthenticated ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full justify-start gap-3 px-3"
-            onClick={handleLogout}
-          >
-            <LogOut size={18} />
-            Log out
-          </Button>
-        ) : null}
+        {isAuthenticated ? <details className="group relative"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground"><Plus size={18} />Create</summary><div className="absolute bottom-12 left-0 z-20 w-48 overflow-hidden rounded-lg border border-border bg-popover p-1 shadow-lg">{[
+          { to: '/compose', label: 'Post or story', icon: FileText },
+          { to: routePath('vote.poll.create'), label: 'Poll', icon: ClipboardList },
+          { to: routePath('vote.election.create'), label: 'Election or vote', icon: Landmark },
+          { to: '/debates/new', label: 'Debate challenge', icon: MessageSquare },
+        ].map(({ to, label, icon: Icon }) => <Link key={to} to={to} onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')} className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent"><Icon size={16} />{label}</Link>)}</div></details> : null}
       </aside>
 
       <main id="main-content" tabIndex={-1} className="md:ml-56 pb-24 md:pb-0 min-h-screen outline-none">
         <div className="max-w-xl mx-auto px-4 py-5">
-          <Outlet />
+          <BreadcrumbProvider>
+            <SiteBreadcrumbs />
+            <Outlet />
+          </BreadcrumbProvider>
         </div>
       </main>
 
@@ -103,16 +100,14 @@ export function Shell() {
       >
         <div className="flex justify-around px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1">
           {navItems.map((item) => (
-            <NavLink
+            <Link
               key={item.label}
               to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                cn(
-                  'flex min-h-14 min-w-[4.5rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-2 text-[11px] font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.96]',
-                  isActive ? 'text-primary' : 'text-muted-foreground active:bg-accent/60',
-                )
-              }
+              aria-current={item.active ? 'page' : undefined}
+              className={cn(
+                  'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[11px] font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.96]',
+                  item.active ? 'text-primary' : 'text-muted-foreground active:bg-accent/60',
+                )}
             >
               <span className="relative">
                 <item.icon size={22} strokeWidth={2.25} />
@@ -123,7 +118,7 @@ export function Shell() {
                 ) : null}
               </span>
               <span>{item.label}</span>
-            </NavLink>
+            </Link>
           ))}
         </div>
       </nav>

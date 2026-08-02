@@ -1,6 +1,6 @@
 import type { RecordConfig } from '@/presentation/surfaces/record/record.types'
 import type { Party } from '@/domain/entities/party/party.model'
-import { ActionLink } from '@/presentation/ui/forms/ActionLink'
+import { CampaignNounLink } from '@/presentation/capabilities/campaign-noun/CampaignNounLink'
 
 export function buildPartyRecordConfig(party: Party): RecordConfig {
   return {
@@ -8,9 +8,7 @@ export function buildPartyRecordConfig(party: Party): RecordConfig {
     title: party.name,
     subtitle: `@${party.handle} · ${party.status}`,
     headerActions: party.leaderCampaignId ? (
-      <ActionLink to={`/campaigns/${party.leaderCampaignId}`} variant="outline" className="primary-action">
-        Party leader
-      </ActionLink>
+      <CampaignNounLink campaignId={party.leaderCampaignId} fallback="Party leader" />
     ) : undefined,
     sections: [
       {

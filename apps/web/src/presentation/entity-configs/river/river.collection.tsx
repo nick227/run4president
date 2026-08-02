@@ -3,7 +3,6 @@ import type { CollectionConfig } from '@/presentation/surfaces/collection/collec
 import type { RiverItem } from '@/domain/entities/river-item/river-item.model'
 import { RIVER_RENDER_KIND } from '@/domain/entities/river-item/river-item.kinds'
 import {
-  riverCreatorHref,
   riverItemHref,
   riverItemTypeLabel,
   riverPartyHref,
@@ -18,10 +17,55 @@ import { InlinePollCard } from '@/presentation/capabilities/polls/InlinePollCard
 import { PollResultsSummary } from '@/presentation/capabilities/polls/PollResultsSummary'
 import { RiverLifecycleMeta } from '@/presentation/capabilities/river/RiverLifecycleMeta'
 import { RiverEngagement } from '@/presentation/capabilities/river/RiverEngagement'
+import { CampaignProfileLink } from '@/presentation/capabilities/campaign-noun/CampaignProfileLink'
+import { CampaignNounLink } from '@/presentation/capabilities/campaign-noun/CampaignNounLink'
 
 function payloadText(payload: Record<string, unknown>, key: string): string | null {
   const value = payload[key]
   return typeof value === 'string' ? value : null
+}
+
+type ContestResultPayload = {
+  ballotsCast: number
+  quorumMet: boolean
+  tied: boolean
+  winner: { label: string; voteCount: number } | null
+}
+
+function contestResult(payload: Record<string, unknown>): ContestResultPayload | null {
+  const value = payload.result
+  if (!value || typeof value !== 'object') return null
+  const result = value as Record<string, unknown>
+  const rawWinner = result.winner
+  const winner = rawWinner && typeof rawWinner === 'object'
+    && typeof (rawWinner as Record<string, unknown>).label === 'string'
+    && typeof (rawWinner as Record<string, unknown>).voteCount === 'number'
+    ? {
+        label: (rawWinner as Record<string, unknown>).label as string,
+        voteCount: (rawWinner as Record<string, unknown>).voteCount as number,
+      }
+    : null
+  if (typeof result.ballotsCast !== 'number' || typeof result.quorumMet !== 'boolean' || typeof result.tied !== 'boolean') return null
+  return { ballotsCast: result.ballotsCast, quorumMet: result.quorumMet, tied: result.tied, winner }
+}
+
+function ContestResultSummary({ result }: { result: ContestResultPayload }) {
+  const outcome = !result.quorumMet
+    ? 'No result — quorum was not met'
+    : result.tied
+      ? 'Result: tied'
+      : result.winner
+        ? `Winner: ${result.winner.label}`
+        : 'Results finalized'
+  return (
+    <div className="rounded-md border border-border bg-muted/30 px-4 py-3">
+      <p className="text-sm font-medium text-foreground">{outcome}</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {result.ballotsCast} {result.ballotsCast === 1 ? 'ballot' : 'ballots'} cast
+        {result.winner ? ` · ${result.winner.voteCount} votes` : ''}
+      </p>
+    </div>
+  )
 }
 
 type ParticipantRef = { campaignId: string; publicName: string }
@@ -70,14 +114,14 @@ function CreatorBlock({ item }: { item: RiverItem }) {
   const creator = payloadText(item.renderPayload, 'creatorDisplayName')
   const avatarUrl = payloadText(item.renderPayload, 'creatorAvatarUrl')
   const isSystem = item.creatorType === 'SYSTEM'
-  const campaignHref = riverCreatorHref(item)
+  const campaignId = item.creatorCampaignId ?? (item.sourceEntityType === 'Campaign' ? item.sourceEntityId : null)
   const partyHref = riverPartyHref(item)
 
   // Party-authored system items: the display name is the party noun.
   const nameHref =
-    item.sourceEntityType === 'Party' || (isSystem && partyHref && !campaignHref)
+    item.sourceEntityType === 'Party' || (isSystem && partyHref && !campaignId)
       ? partyHref
-      : campaignHref
+      : null
 
   const avatar = isSystem ? (
     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-muted">
@@ -93,7 +137,9 @@ function CreatorBlock({ item }: { item: RiverItem }) {
 
   return (
     <div className="flex gap-3">
-      {nameHref ? (
+      {campaignId ? (
+        <CampaignProfileLink campaignId={campaignId} className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{avatar}</CampaignProfileLink>
+      ) : nameHref ? (
         <Link to={nameHref} className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {avatar}
         </Link>
@@ -102,7 +148,9 @@ function CreatorBlock({ item }: { item: RiverItem }) {
       )}
       <div className="min-w-0 flex-1">
         {creator ? (
-          nameHref ? (
+          campaignId ? (
+            <CampaignProfileLink campaignId={campaignId} className="text-sm font-semibold text-foreground hover:underline">{creator}</CampaignProfileLink>
+          ) : nameHref ? (
             <NounLink to={nameHref} className="text-sm font-semibold text-foreground">
               {creator}
             </NounLink>
@@ -147,6 +195,9 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
       const partyHref = riverPartyHref(item)
       const partyName = payloadText(item.renderPayload, 'partyName')
       const categoryName = payloadText(item.renderPayload, 'categoryName')
+      const finalizedContestResult = item.sourceEntityType === 'Contest'
+        ? contestResult(item.renderPayload)
+        : null
 
       return (
         <article className="overflow-hidden py-6">
@@ -155,9 +206,7 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
 
             <div className="mt-4 space-y-3">
             {categoryName ? <Badge tone="muted">{categoryName}</Badge> : null}
-            <NounLink to={href} className="block text-base font-semibold leading-snug text-foreground">
-              {title}
-            </NounLink>
+            {item.sourceEntityType === 'Campaign' ? <CampaignProfileLink campaignId={item.sourceEntityId} className="block text-base font-semibold leading-snug text-foreground hover:underline">{title}</CampaignProfileLink> : <NounLink to={href} className="block text-base font-semibold leading-snug text-foreground">{title}</NounLink>}
 
             {showExcerpt ? (
               <p className="text-sm leading-6 text-foreground/80 line-clamp-3">{excerpt}</p>
@@ -168,9 +217,7 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
                 {participants.map((p, i) => (
                   <span key={p.campaignId}>
                     {i > 0 ? <span className="text-muted-foreground"> vs </span> : null}
-                    <NounLink to={`/campaigns/${p.campaignId}`} className="text-sm">
-                      {p.publicName}
-                    </NounLink>
+                    <CampaignNounLink campaignId={p.campaignId} fallback={p.publicName} className="text-sm" />
                   </span>
                 ))}
               </p>
@@ -205,6 +252,8 @@ export function buildRiverCollectionConfig(): CollectionConfig<RiverItem> {
               <InlinePollCard item={item} />
             </div>
           ) : null}
+
+          {finalizedContestResult ? <ContestResultSummary result={finalizedContestResult} /> : null}
 
           <RiverEngagement item={item} />
         </article>

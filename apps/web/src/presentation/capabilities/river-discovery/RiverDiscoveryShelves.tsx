@@ -7,6 +7,7 @@ import { RiverShelf } from '@/presentation/surfaces/river-shelf/RiverShelf'
 import { Avatar } from '@/presentation/ui/layout/Avatar'
 import { Badge } from '@/presentation/ui/layout/Badge'
 import { Skeleton } from '@/presentation/ui/feedback/Skeleton'
+import { candidateProfilePath } from '@/domain/entities/candidate/candidate.links'
 
 type Props = {
   candidates: CandidateSummary[]
@@ -18,7 +19,7 @@ function CandidateCard({ candidate }: { candidate: CandidateSummary }) {
   return (
     <li className="w-[min(78vw,16rem)] shrink-0 snap-start">
       <Link
-        to={`/${candidate.handle}`}
+        to={candidateProfilePath(candidate.handle)}
         className="group flex h-full min-h-40 flex-col justify-between rounded-lg border border-border bg-background p-4 transition-colors hover:border-input-border hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <div className="flex items-start gap-3">

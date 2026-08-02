@@ -47,6 +47,8 @@ afterEach(async () => {
       "Message", "ConversationParticipant", "Conversation", "MessageChannel",
       "DebateAudienceVote", "DebateParticipant", "Debate", "DebateChallengeInvitee", "DebateChallenge",
       "Endorsement", "Organization",
+      "OfficeTerm", "ContestResultRow", "ContestResultSnapshot", "ContestSelection",
+      "ContestBallot", "ContestElector", "ContestOption", "Contest", "ElectionOffice",
       "PartyAffiliationHistory", "PartyMembership", "Party",
       "RankingSnapshot", "ElectionVote", "ElectionBallot", "ElectionCandidate", "Election", "CandidateVote",
       "PollAnswer", "PollResponse", "PollQuestion", "Poll",

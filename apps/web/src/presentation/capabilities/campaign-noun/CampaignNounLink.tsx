@@ -1,5 +1,6 @@
 import { useCandidateQuery } from '@/application/queries/candidate.queries'
 import { NounLink } from '@/presentation/ui/navigation/NounLink'
+import { candidateProfilePath } from '@/domain/entities/candidate/candidate.links'
 
 /** Resolves a campaign id to a linked candidate name. */
 export function CampaignNounLink({
@@ -15,7 +16,7 @@ export function CampaignNounLink({
   const name = query.data?.data?.publicName ?? fallback
   return (
     <NounLink
-      to={query.data?.data?.handle ? `/${query.data.data.handle}` : `/campaigns/${campaignId}`}
+      to={query.data?.data?.handle ? candidateProfilePath(query.data.data.handle) : `/campaigns/${campaignId}`}
       className={className}
     >
       {query.isLoading ? fallback : name}

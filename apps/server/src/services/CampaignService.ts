@@ -2,6 +2,7 @@ import { db, RIVER_RENDER_KIND } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
 import { POST_INCLUDE, toPost } from './PostService'
 import { appendRiverDomainEvent } from './DomainEventService'
+import { candidateHandleBase } from '../lib/profileHandles'
 
 function toSummary(c: any) {
   return {
@@ -33,40 +34,6 @@ function toFull(c: any) {
 }
 
 const includeMedia = { portraitMedia: true, introVideoMedia: true }
-const RESERVED_PROFILE_HANDLES = new Set([
-  'admin',
-  'auth',
-  'campaigns',
-  'capture',
-  'compose',
-  'debates',
-  'elections',
-  'health',
-  'login',
-  'onboarding',
-  'pages',
-  'polls',
-  'posts',
-  'profiles',
-  'register',
-  'settings',
-  'stories',
-])
-
-/** Internal URL slug from a display name. Not a user-facing field. */
-function slugifyHandle(name: string): string {
-  let slug = name
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-  if (slug.length < 3) slug = `user-${slug}`.replace(/-+$/g, '').slice(0, 40)
-  if (slug.length < 3) slug = 'user'
-  return slug
-}
-
 /** Parse `questionCode:choice` query values into structured filters. */
 function parseAnswerFilters(raw: unknown): Array<{ code: string; choice: string }> {
   const values = !raw ? [] : Array.isArray(raw) ? raw : [raw]
@@ -179,8 +146,7 @@ export class CampaignService {
   }
 
   async create(ownerId: string, input: { publicName: string; handle?: string; location?: string }) {
-    const requestedBase = (input.handle?.trim().toLowerCase() || slugifyHandle(input.publicName)).slice(0, 40)
-    const base = RESERVED_PROFILE_HANDLES.has(requestedBase) ? `user-${requestedBase}`.slice(0, 40) : requestedBase
+    const base = candidateHandleBase(input.publicName, input.handle).slice(0, 40)
     for (let n = 0; n < 100; n++) {
       const handle = n === 0 ? base : `${base.slice(0, 36)}-${n + 1}`
       try {

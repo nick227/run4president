@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { useMyPollResponse } from '@project/sdk'
 import { formatTakenAt } from '@/domain/entities/poll/poll.format'
 import { cn } from '@/presentation/ui/cn'
+import { routePath } from '@/app/routing/routeManifest'
+import { useCurrentUserQuery } from '@/application/queries/auth.queries'
 
 export type PollViewerStatus = {
   isLoading: boolean
@@ -10,6 +12,7 @@ export type PollViewerStatus = {
   completedAt: string | null
   allowRevision: boolean
   canTake: boolean
+  requiresSignIn: boolean
   takeHref: string
   myResponseHref: string
 }
@@ -18,20 +21,25 @@ export function usePollViewerStatus(
   pollId: string,
   opts: { allowRevision: boolean; status: string },
 ): PollViewerStatus {
-  const myResponse = useMyPollResponse(pollId)
+  const me = useCurrentUserQuery()
+  const authenticated = Boolean(me.data?.data)
+  const myResponse = useMyPollResponse(pollId, authenticated)
   const response = myResponse.data?.data ?? null
   const completed = response?.status === 'COMPLETED'
   const completedAt = typeof response?.completedAt === 'string' ? response.completedAt : null
   const active = opts.status === 'ACTIVE'
 
   return {
-    isLoading: myResponse.isLoading,
+    isLoading: me.isLoading || (authenticated && myResponse.isLoading),
     completed,
     completedAt,
     allowRevision: opts.allowRevision,
     canTake: active && (!completed || opts.allowRevision),
-    takeHref: `/polls/${pollId}/take`,
-    myResponseHref: `/polls/${pollId}/my-response`,
+    requiresSignIn: !authenticated,
+    takeHref: authenticated
+      ? routePath('vote.poll.take', { pollId })
+      : `/login?returnTo=${encodeURIComponent(routePath('vote.poll.take', { pollId }))}`,
+    myResponseHref: routePath('vote.poll.response', { pollId }),
   }
 }
 
@@ -95,7 +103,7 @@ export function PollViewerActions({
   if (viewer.canTake) {
     return (
       <ActionTextLink to={viewer.takeHref} className={cn(linkClassName, className)} primary>
-        Take poll
+        {viewer.requiresSignIn ? 'Sign in to take poll' : 'Take poll'}
       </ActionTextLink>
     )
   }

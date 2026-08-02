@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client'
+export type { Prisma } from '@prisma/client'
 
 declare global {
   var __db: PrismaClient | undefined

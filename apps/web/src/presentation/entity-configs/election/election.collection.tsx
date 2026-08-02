@@ -5,6 +5,7 @@ import { humanizeEnumLabel } from '@/lib/formatRelativeTime'
 import { Badge } from '@/presentation/ui/layout/Badge'
 import { DirectoryThumbnail } from '@/presentation/ui/layout/DirectoryThumbnail'
 import { NounLink } from '@/presentation/ui/navigation/NounLink'
+import { routePath } from '@/app/routing/routeManifest'
 
 function statusTone(status: Election['status']): 'success' | 'warning' | 'muted' | 'default' {
   if (status === 'OPEN') return 'success'
@@ -48,7 +49,7 @@ export function buildElectionCollectionConfig(opts: {
           <div className="directory-body">
             <div className="directory-header">
               <NounLink
-                to={`/elections/${item.id}`}
+                to={routePath('vote.president.term', { electionId: item.id })}
                 className="directory-title font-semibold text-foreground"
               >
                 {termTitle(item)}

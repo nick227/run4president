@@ -11,6 +11,7 @@ import * as handlers from '../../handlers'
 import { seedTestUsers, testAdminUserId, testOtherUserId, testUserId } from './fixtures'
 
 export { testAdminUserId, testOtherUserId, testUserId, seedTestUsers }
+export { expectPublicReadMatrix } from './publicReadMatrix'
 
 const specPath = resolve(__dirname, '../../../../../packages/api-spec/openapi.yaml')
 

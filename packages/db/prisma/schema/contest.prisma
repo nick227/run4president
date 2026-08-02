@@ -1,0 +1,340 @@
+// General contest aggregate. V1 creates only campaign-backed, single-seat
+// office elections with a discrete, final ballot. The existing Election /
+// CandidateVote models remain the compatibility path for continuous platform
+// presidential terms and the pre-existing party-leadership API.
+
+enum ContestKind {
+  OFFICE_ELECTION
+  PREFERENCE
+  AWARD
+  RANKING
+}
+
+enum ContestStatus {
+  DRAFT
+  NOMINATIONS_SCHEDULED
+  NOMINATIONS_OPEN
+  QUALIFICATION
+  VOTING_SCHEDULED
+  OPEN
+  UNDER_REVIEW
+  FINALIZED
+  CERTIFIED
+  CANCELED
+  ARCHIVED
+}
+
+enum ContestOrigin {
+  PLATFORM
+  COMMUNITY_CREATED
+  VERIFIED_ORGANIZATION
+}
+
+enum ContestVisibility {
+  PUBLIC
+  UNLISTED
+  PRIVATE
+}
+
+enum ContestElectorateType {
+  ALL_LOGGED_IN_USERS
+  PARTY_MEMBERS
+}
+
+enum ContestBallotMethod {
+  SINGLE_CHOICE
+  APPROVAL
+  RANKED
+}
+
+enum ContestOptionType {
+  CAMPAIGN
+  CATALOG_ITEM
+  LOCAL_ENTRY
+}
+
+enum ContestOptionSource {
+  CREATOR
+  SELF_NOMINATION
+  THIRD_PARTY
+}
+
+enum ContestAdmissionStatus {
+  PROPOSED
+  ELIGIBLE
+  REJECTED
+  WITHDRAWN
+}
+
+enum ContestConsentStatus {
+  NOT_REQUIRED
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum ContestBallotStatus {
+  CAST
+  QUARANTINED
+  REJECTED
+  VOIDED
+}
+
+enum ContestResultOutcome {
+  WINNER
+  FINALIST
+  NOT_SELECTED
+  TIED
+  EXCLUDED
+}
+
+enum OfficeScopeType {
+  PLATFORM
+  PARTY
+  COUNTRY
+  REGION
+  COMMUNITY
+  ORGANIZATION
+  OTHER
+}
+
+enum OfficeTermStatus {
+  SCHEDULED
+  ACTIVE
+  COMPLETED
+  VACANT
+  REVOKED
+}
+
+model ElectionOffice {
+  id            String          @id @default(cuid())
+  creatorUserId String
+  title         String
+  slug          String          @unique
+  description   String?         @db.Text
+  scopeType     OfficeScopeType
+  scopeRefId    String?
+  countryCode   String?
+  seatCount     Int             @default(1)
+  archivedAt    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  creator  User         @relation("ElectionOfficeCreator", fields: [creatorUserId], references: [id], onDelete: Restrict)
+  contests Contest[]
+  terms    OfficeTerm[]
+
+  @@index([scopeType, archivedAt])
+  @@index([creatorUserId])
+}
+
+model Contest {
+  id                    String                @id @default(cuid())
+  creatorUserId         String
+  officeId              String?
+  categoryTopicId       String
+  electoratePartyId     String?
+  certifierUserId       String?
+  kind                  ContestKind           @default(OFFICE_ELECTION)
+  title                 String
+  slug                  String                @unique
+  description           String?               @db.Text
+  origin                ContestOrigin         @default(COMMUNITY_CREATED)
+  visibility            ContestVisibility     @default(PUBLIC)
+  status                ContestStatus         @default(DRAFT)
+  electorateType        ContestElectorateType
+  membershipCutoffAt    DateTime?
+  ballotMethod          ContestBallotMethod   @default(SINGLE_CHOICE)
+  maxSelections         Int                   @default(1)
+  selfNominationEnabled Boolean               @default(false)
+  quorum                Int                   @default(1)
+  nominationStartAt     DateTime
+  nominationEndAt       DateTime
+  votingStartAt         DateTime
+  votingEndAt           DateTime
+  reviewEndsAt          DateTime
+  termStartsAt          DateTime?
+  termEndsAt            DateTime?
+  resultState           ResultState           @default(DELAYED_PROVISIONAL)
+  methodologyVersion    String                @default("contest-v1")
+  policyVersion         String                @default("contest-v1")
+  assuranceTier         AssuranceTier         @default(ELEVATED)
+  policySnapshotJson    Json?
+  version               Int                   @default(1)
+  publishedAt           DateTime?
+  canceledAt            DateTime?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  creator         User                    @relation("ContestCreator", fields: [creatorUserId], references: [id], onDelete: Restrict)
+  office          ElectionOffice?         @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  categoryTopic   Topic                   @relation(fields: [categoryTopicId], references: [id], onDelete: Restrict)
+  electorateParty Party?                  @relation(fields: [electoratePartyId], references: [id], onDelete: Restrict)
+  certifier       User?                   @relation("ContestCertifier", fields: [certifierUserId], references: [id], onDelete: SetNull)
+  options         ContestOption[]
+  ballots         ContestBallot[]
+  electors        ContestElector[]
+  resultSnapshots ContestResultSnapshot[]
+  term            OfficeTerm?
+
+  @@index([status, votingStartAt])
+  @@index([creatorUserId, createdAt])
+  @@index([electoratePartyId, status])
+  @@index([officeId, createdAt])
+  @@index([categoryTopicId, status, createdAt])
+  @@index([visibility, status, createdAt, id])
+}
+
+model ContestOption {
+  id                       String                 @id @default(cuid())
+  contestId                String
+  campaignId               String?
+  source                   ContestOptionSource
+  optionType               ContestOptionType      @default(CAMPAIGN)
+  admissionStatus          ContestAdmissionStatus @default(PROPOSED)
+  consentStatus            ContestConsentStatus   @default(PENDING)
+  label                    String
+  description              String?                @db.Text
+  sourceSnapshotJson       Json
+  ballotOrder              Int?
+  eligibilityPolicyVersion String                 @default("contest-v1")
+  consentedAt              DateTime?
+  acceptedAt               DateTime?
+  rejectedAt               DateTime?
+  withdrawnAt              DateTime?
+  createdAt                DateTime               @default(now())
+  updatedAt                DateTime               @updatedAt
+
+  contest     Contest            @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  campaign    Campaign?          @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  selections  ContestSelection[]
+  resultRows  ContestResultRow[]
+  officeTerms OfficeTerm[]
+
+  @@unique([contestId, campaignId])
+  @@unique([id, contestId])
+  @@index([contestId, admissionStatus, ballotOrder])
+  @@index([campaignId, admissionStatus])
+}
+
+model ContestElector {
+  id                      String   @id @default(cuid())
+  contestId               String
+  userId                  String
+  eligible                Boolean
+  source                  String
+  eligibilitySnapshotJson Json
+  decidedAt               DateTime @default(now())
+
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([contestId, userId])
+}
+
+model ContestBallot {
+  id                      String              @id @default(cuid())
+  contestId               String
+  voterId                 String
+  requestId               String              @unique
+  status                  ContestBallotStatus @default(CAST)
+  assuranceTier           AssuranceTier
+  policyVersion           String
+  eligibilitySnapshotJson Json
+  riskDecisionJson        Json?
+  policySnapshotJson      Json
+  castAt                  DateTime            @default(now())
+
+  contest    Contest            @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  voter      User               @relation(fields: [voterId], references: [id], onDelete: Restrict)
+  selections ContestSelection[]
+
+  @@unique([contestId, voterId])
+  @@unique([id, contestId])
+  @@index([contestId, status, castAt])
+}
+
+model ContestSelection {
+  id              String @id @default(cuid())
+  contestId       String
+  ballotId        String
+  contestOptionId String
+  rank            Int?
+
+  ballot ContestBallot @relation(fields: [ballotId, contestId], references: [id, contestId], onDelete: Cascade)
+  option ContestOption @relation(fields: [contestOptionId, contestId], references: [id, contestId], onDelete: Restrict)
+
+  @@unique([ballotId, contestOptionId])
+  @@index([contestOptionId])
+}
+
+model ContestResultSnapshot {
+  id                 String      @id @default(cuid())
+  contestId          String
+  // Deterministic command key for idempotent materialization. Nullable so
+  // future adjusted/superseding snapshots may adopt their own request keys
+  // without pretending there can only ever be one snapshot per contest.
+  idempotencyKey     String?     @unique
+  resultState        ResultState
+  methodologyVersion String
+  eligibleVoterCount Int?
+  ballotsCast        Int
+  validBallots       Int
+  invalidBallots     Int
+  quorumMet          Boolean
+  generatedAt        DateTime    @default(now())
+  finalizedAt        DateTime?
+  finalizedByUserId  String?
+  supersedesId       String?
+  adjustmentReason   String?
+
+  contest     Contest                 @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  finalizedBy User?                   @relation("ContestResultFinalizer", fields: [finalizedByUserId], references: [id], onDelete: SetNull)
+  supersedes  ContestResultSnapshot?  @relation("ContestResultRevision", fields: [supersedesId], references: [id], onDelete: Restrict)
+  revisions   ContestResultSnapshot[] @relation("ContestResultRevision")
+  rows        ContestResultRow[]
+  officeTerm  OfficeTerm?
+
+  @@unique([id, contestId])
+  @@index([contestId, generatedAt])
+}
+
+model ContestResultRow {
+  id              String               @id @default(cuid())
+  contestId       String
+  snapshotId      String
+  contestOptionId String
+  rank            Int
+  voteCount       Int
+  outcome         ContestResultOutcome
+
+  snapshot ContestResultSnapshot @relation(fields: [snapshotId, contestId], references: [id, contestId], onDelete: Cascade)
+  option   ContestOption         @relation(fields: [contestOptionId, contestId], references: [id, contestId], onDelete: Restrict)
+
+  @@unique([snapshotId, contestOptionId])
+  @@index([contestId, rank])
+}
+
+model OfficeTerm {
+  id                   String           @id @default(cuid())
+  officeId             String
+  sourceContestId      String           @unique
+  contestOptionId      String
+  campaignId           String
+  resultSnapshotId     String           @unique
+  campaignSnapshotJson Json
+  startsAt             DateTime
+  endsAt               DateTime
+  status               OfficeTermStatus @default(SCHEDULED)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  office         ElectionOffice        @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  sourceContest  Contest               @relation(fields: [sourceContestId], references: [id], onDelete: Restrict)
+  contestOption  ContestOption         @relation(fields: [contestOptionId], references: [id], onDelete: Restrict)
+  campaign       Campaign              @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  resultSnapshot ContestResultSnapshot @relation(fields: [resultSnapshotId], references: [id], onDelete: Restrict)
+
+  @@index([officeId, status, startsAt])
+  @@index([campaignId, status])
+}

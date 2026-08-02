@@ -18,6 +18,7 @@ import { DirectoryThumbnail } from '@/presentation/ui/layout/DirectoryThumbnail'
 import { NounLink } from '@/presentation/ui/navigation/NounLink'
 import { resolveMediaUrl } from '@/infrastructure/media/urls'
 import { cn } from '@/presentation/ui/cn'
+import { routePath } from '@/app/routing/routeManifest'
 
 function resultQuestions(
   questions?: Array<{ pollQuestionId?: string; tally?: Record<string, unknown> }>,
@@ -104,7 +105,7 @@ function PollQuietFooter({
       ) : (
         <>
           <span>{summary ? 'Current public results' : 'Results follow poll policy'}</span>
-          <QuietLink to={`/polls/${poll.id}`}>View poll</QuietLink>
+          <QuietLink to={routePath('vote.poll', { pollId: poll.id })}>View poll</QuietLink>
         </>
       )}
     </div>
@@ -133,7 +134,7 @@ export function PollDirectoryCard({ poll }: { poll: PollSummary }) {
 
   return (
     <article className="directory-row">
-      <NounLink to={`/polls/${poll.id}`} className="shrink-0">
+      <NounLink to={routePath('vote.poll', { pollId: poll.id })} className="shrink-0">
         <DirectoryThumbnail
           src={poll.thumbnailMediaUrl ? resolveMediaUrl(poll.thumbnailMediaUrl) : null}
           fallbackIcon={Vote}
@@ -148,7 +149,7 @@ export function PollDirectoryCard({ poll }: { poll: PollSummary }) {
         />
 
         <div className="directory-header">
-          <NounLink to={`/polls/${poll.id}`} className="directory-title font-semibold text-foreground">
+          <NounLink to={routePath('vote.poll', { pollId: poll.id })} className="directory-title font-semibold text-foreground">
             {poll.purpose ?? 'Untitled poll'}
           </NounLink>
           <Badge tone={statusTone(poll.status)} className="shrink-0">
@@ -181,7 +182,7 @@ export function PollDirectoryCard({ poll }: { poll: PollSummary }) {
               className="primary-action whitespace-nowrap"
             >
               <Vote size={16} aria-hidden="true" />
-              Take poll
+              {viewer.requiresSignIn ? 'Sign in to take poll' : 'Take poll'}
             </ActionLink>
           </div>
         ) : (

@@ -2,6 +2,7 @@ import type { CollectionConfig } from '@/presentation/surfaces/collection/collec
 import type { CandidateSummary } from '@/domain/entities/candidate/candidate.model'
 import { CandidateIdentityBlock } from '@/presentation/capabilities/candidate-identity/CandidateIdentityBlock'
 import { PartyNounLink } from '@/presentation/capabilities/party-noun/PartyNounLink'
+import { candidateProfilePath } from '@/domain/entities/candidate/candidate.links'
 
 export function buildCandidateCollectionConfig(): CollectionConfig<CandidateSummary> {
   return {
@@ -21,7 +22,7 @@ export function buildCandidateCollectionConfig(): CollectionConfig<CandidateSumm
             verificationStatus={item.verificationStatus}
             portraitUrl={item.portraitMediaUrl}
             location={item.location}
-            nameHref={`/${item.handle}`}
+            nameHref={candidateProfilePath(item.handle)}
             showParty={false}
             size="sm"
           />

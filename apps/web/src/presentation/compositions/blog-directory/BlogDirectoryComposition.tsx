@@ -11,6 +11,8 @@ import { DirectoryThumbnail } from '@/presentation/ui/layout/DirectoryThumbnail'
 import { FilterChips } from '@/presentation/ui/navigation/FilterChips'
 import { NounLink } from '@/presentation/ui/navigation/NounLink'
 import { resolveMediaUrl } from '@/infrastructure/media/urls'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
+import { CampaignNounLink } from '@/presentation/capabilities/campaign-noun/CampaignNounLink'
 
 function config(): CollectionConfig<Post> {
   return {
@@ -34,10 +36,6 @@ function config(): CollectionConfig<Post> {
         thumbnail?.kind === 'VIDEO' && thumbnail.url && !thumbnail.thumbnailUrl
           ? thumbnail.url
           : null
-      const authorHref = item.author.campaignId
-        ? `/campaigns/${item.author.campaignId}`
-        : null
-
       return (
         <article className="directory-row">
           <DirectoryThumbnail
@@ -49,10 +47,8 @@ function config(): CollectionConfig<Post> {
           <div className="directory-body">
             <DirectoryEyebrow
               owner={
-                authorHref ? (
-                  <NounLink to={authorHref} className="text-xs font-medium">
-                    {item.author.displayName}
-                  </NounLink>
+                item.author.campaignId ? (
+                  <CampaignNounLink campaignId={item.author.campaignId} fallback={item.author.displayName} className="text-xs font-medium" />
                 ) : (
                   item.author.displayName
                 )
@@ -88,6 +84,10 @@ export function BlogDirectoryComposition() {
   const topics = useTopicsQuery()
   const group = topics.data?.data?.find((topic) => topic.slug === 'blog-categories')
   const categories = topics.data?.data?.filter((topic) => topic.parentId === group?.id) ?? []
+  const selectedCategory = categories.find((category) => category.id === categoryId)
+  usePageBreadcrumbs(selectedCategory
+    ? [{ label: 'Stories', to: '/stories' }, { label: selectedCategory.name }]
+    : [{ label: 'Stories' }])
   const items = (query.data?.pages.flatMap((page) => page.data) ?? []).map((post) =>
     mapPost(post as Post),
   )

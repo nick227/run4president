@@ -10,10 +10,12 @@ import {
 } from '@/presentation/capabilities/opponent-picker/OpponentPicker'
 import { Button } from '@/presentation/ui/forms/Button'
 import { ImagePlus, X } from 'lucide-react'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120] as const
 
 export function ChallengeCreateComposition() {
+  usePageBreadcrumbs([{ label: 'Discover', to: '/discover' }, { label: 'Debates', to: '/discover/debates' }, { label: 'Start a debate' }])
   const navigate = useNavigate()
   const me = useCurrentUserQuery()
   const myCampaignId = me.data?.data?.campaignId

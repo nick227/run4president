@@ -18,7 +18,7 @@ Parties, debates, direct messaging, media capture, comments, reactions, transpar
 
 ## Architectural premise
 
-The frontend is intentionally constrained to six reusable surface architectures:
+The frontend uses an extensible set of reusable interaction surfaces, currently:
 
 1. Collection
 2. Record
@@ -26,6 +26,9 @@ The frontend is intentionally constrained to six reusable surface architectures:
 4. Flow
 5. Session
 6. Capture
+7. Vote/Response Overlay
+
+A surface is defined by a reusable behavioral contract, not by whether it owns a route. Admin Dashboard is an operational composition of surfaces and commands, not a primitive surface.
 
 Routes select named compositions. Compositions select configuration and capabilities. Configurations are passed into generic surfaces. Surfaces never import entity-specific configuration.
 
@@ -34,7 +37,7 @@ Routes select named compositions. Compositions select configuration and capabili
 - `01_PRODUCT_BRIEF.md` - purpose, users, value proposition, principles, scope
 - `02_PRODUCT_REQUIREMENTS.md` - functional and cross-cutting requirements
 - `03_UX_PAGE_AND_FLOW_INVENTORY.md` - pages, flows, candidate headquarters, navigation
-- `04_FRONTEND_ARCHITECTURE.md` - six-surface model, folders, dependencies, config contracts
+- `04_FRONTEND_ARCHITECTURE.md` - extensible surface model, folders, dependencies, config contracts
 - `05_DOMAIN_MODEL.md` - entities, relationships, lifecycle and mutation rules
 - `06_VOTING_POLLING_AND_ELECTIONS.md` - election mechanics, poll engine, question bank, trust controls
 - `07_REALTIME_RIVER_MESSAGING_AND_DEBATES.md` - River projection, messaging, chat and debate lifecycle
@@ -48,7 +51,7 @@ Routes select named compositions. Compositions select configuration and capabili
 - No generic component may import entity configuration.
 - River reads from a dedicated projection table populated by workers.
 - Candidate headquarters is a named composition and the product's highest-scrutiny page.
-- Debate is a Session configuration and composition, not a seventh surface.
+- Debate is a Session configuration and composition, not a separate surface contract.
 - Direct messaging is a Session configuration sharing chat infrastructure with debates.
 - Admin mode, owner mode, moderator mode, compact mode, overlay mode, scheduled mode, live mode, and archived mode are variants, not forks.
 
@@ -59,6 +62,14 @@ V2 preserves every V1 path and adds:
 - `10_API_EVENT_AND_DATA_CONTRACTS.md` - shared commands, queries, errors, events, projections and compatibility
 - `11_SECURITY_PRIVACY_AND_GOVERNANCE.md` - authorization, identity assurance, messaging privacy, moderation and political governance
 - `12_ANALYTICS_OPERATIONS_AND_LAUNCH_METRICS.md` - launch funnel, civic-health measures, trust guardrails, service objectives and dashboards
+
+## Expansion proposals and delivery plans
+
+- `13_V2_CHANGELOG.md` - V2 changes and compatibility notes
+- `14_RIVER_WORKER_PLAN.md` - River projection worker implementation plan
+- `15_RAILWAY_GO_LIVE_CHECKLIST.md` - Railway deployment and launch checks
+- `16_ELECTION_EXPANSION_PROPOSAL.md` - discussion proposal for user-created elections and general preference contests, typed options, electorates, taxonomy, results, and terms
+- `17_PROFILE_HANDLE_NAMESPACE_MIGRATION.md` - canonical candidate URLs, reserved handles, lookup-based legacy redirects, and collision policy
 
 ## Upgrade behavior
 

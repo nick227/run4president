@@ -4,7 +4,7 @@
 
 ## Delivery strategy
 
-Build vertical slices through the six surfaces rather than completing all backend entities first or designing all routes separately.
+Build vertical slices through reusable surfaces rather than completing all backend entities first or designing all routes separately.
 
 ## Phase 0 - Foundations
 
@@ -164,7 +164,7 @@ Exit criteria:
 
 ### Architecture
 
-- Six surfaces only unless approved by architecture review.
+- New surfaces require architecture review and a distinct reusable behavioral contract.
 - No route-specific duplicate state machine.
 - No presentation import into domain or application.
 - Generic surfaces do not import entity configs.

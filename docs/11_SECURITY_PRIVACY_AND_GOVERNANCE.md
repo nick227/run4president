@@ -27,6 +27,22 @@ Authorization is server-side and contextual. It applies consistently to:
 
 Use least privilege, explicit role grants and resource-level checks. Administrative impersonation or support access must be restricted and audited.
 
+### Public-read visibility contract
+
+Public resource services implement model-specific query builders with the shared `(viewer, context)` contract, where context distinguishes collection from detail reads. The returned predicate must be usable directly by both `findMany` and `findFirst`; visibility is applied before records are loaded rather than filtered from results afterward.
+
+- drafts and private records are omitted from collections and return `404` to unauthorized detail viewers;
+- unlisted records are omitted from collections but remain readable through their direct detail URL;
+- electorate eligibility does not alter record visibility unless a separate privacy policy explicitly says so;
+- creators, participating candidates and authorized staff retain scoped detail access;
+- management collections use explicit owner or inbox scopes rather than weakening the public collection predicate.
+
+The implementations remain model-specific:
+
+- user-created office elections and community votes share `Contest` visibility; office elections do not duplicate it;
+- legacy presidential and party-leadership `Election` rows are public term records in every supported lifecycle state, while `partyId` restricts ballots only;
+- polls expose published `PUBLIC` records to guests and published `AUTHENTICATED` records to signed-in viewers; `PARTY_MEMBERS` and `INVITE_ONLY` reads remain restricted until their eligibility can be resolved by the poll domain.
+
 ## Identity and Sybil resistance
 
 Maintain a restricted identity-assurance and risk layer separate from public profiles. Signals may support review but should not silently become immutable identity conclusions. Consequential denials require reason categories, review pathways and retention limits.

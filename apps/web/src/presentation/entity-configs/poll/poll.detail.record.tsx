@@ -7,6 +7,7 @@ import { Badge } from '@/presentation/ui/layout/Badge'
 import { Button } from '@/presentation/ui/forms/Button'
 import { resolveMediaUrl } from '@/infrastructure/media/urls'
 import { formatTakenAt } from '@/domain/entities/poll/poll.format'
+import { routePath } from '@/app/routing/routeManifest'
 
 export function buildPollDetailRecordConfig(
   poll: Poll,
@@ -56,8 +57,8 @@ export function buildPollDetailRecordConfig(
                 </div>
               </div>
             ) : canTake ? (
-              <ActionLink to={`/polls/${poll.id}/take`} size="lg" className="primary-action">
-                Take poll
+              <ActionLink to={viewer?.takeHref ?? routePath('vote.poll.take', { pollId: poll.id })} size="lg" className="primary-action">
+                {viewer?.requiresSignIn ? 'Sign in to take poll' : 'Take poll'}
               </ActionLink>
             ) : (
               <p className="text-sm text-muted-foreground">This poll is not accepting new answers.</p>

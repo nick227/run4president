@@ -46,6 +46,7 @@ model Party {
   memberships        PartyMembership[]
   affiliationHistory PartyAffiliationHistory[]
   elections          Election[]
+  contests           Contest[]
   pollsOwned         Poll[]                    @relation("PollOwnerParty")
   endorsementsGiven  Endorsement[]
   riverItems         RiverItem[]

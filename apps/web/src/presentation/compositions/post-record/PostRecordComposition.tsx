@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { useNavigate } from 'react-router-dom'
 import { PostEngagement } from '@/presentation/capabilities/posts/PostEngagement'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
 
 export function PostRecordComposition() {
   const { postId } = useParams<{ postId: string }>()
@@ -17,6 +18,11 @@ export function PostRecordComposition() {
   const removePost = useDeletePostCommand(postId!)
   const navigate = useNavigate()
   const post = query.data?.data ? mapPost(query.data.data) : null
+  usePageBreadcrumbs([
+    { label: 'Stories', to: '/stories' },
+    ...(post?.category ? [{ label: post.category.name, to: `/stories?category=${post.category.id}` }] : []),
+    { label: post?.title ?? 'Story' },
+  ])
   const canManage = Boolean(
     post &&
     (post.campaignId === me.data?.data?.campaignId ||

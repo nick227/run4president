@@ -5,6 +5,7 @@ import { mapDebate, useDebatesQuery } from '@/application/queries/debate.queries
 import { useCurrentUserQuery } from '@/application/queries/auth.queries'
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { FilterChips, type FilterChipOption } from '@/presentation/ui/navigation/FilterChips'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
 
 type DebateStatus = 'SCHEDULED' | 'LIVE' | 'INTERRUPTED' | 'COMPLETED' | 'ARCHIVED' | 'CANCELED'
 
@@ -22,6 +23,10 @@ function readStatus(value: string | null) {
 export function DebatesDirectoryComposition() {
   const [params, setParams] = useSearchParams()
   const status = readStatus(params.get('status'))
+  const selectedFilter = filters.find((filter) => filter.value === status)
+  usePageBreadcrumbs(selectedFilter
+    ? [{ label: 'Discover', to: '/discover' }, { label: 'Debates', to: '/discover/debates' }, { label: selectedFilter.label }]
+    : [{ label: 'Discover', to: '/discover' }, { label: 'Debates' }])
   const me = useCurrentUserQuery()
   const myCampaignId = me.data?.data?.campaignId ?? undefined
 

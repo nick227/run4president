@@ -6,6 +6,7 @@ export const RIVER_RENDER_KIND = {
   partyCreated: 'party_created',
   poll: 'poll',
   debate: 'debate',
+  contest: 'contest',
 } as const
 
 export type RiverRenderKind = (typeof RIVER_RENDER_KIND)[keyof typeof RIVER_RENDER_KIND]

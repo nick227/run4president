@@ -958,6 +958,200 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List office contests. */
+        get: operations["listContests"];
+        put?: never;
+        /** Create a categorized office election, preference contest, award, or ranking draft. */
+        post: operations["createContest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contests/{contestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        /** Get the canonical contest record. */
+        get: operations["getContest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit a draft contest. */
+        patch: operations["updateContest"];
+        trace?: never;
+    };
+    "/contests/{contestId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish and lock a contest policy. */
+        post: operations["publishContest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contests/{contestId}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        /** List candidates for a contest. */
+        get: operations["listContestOptions"];
+        put?: never;
+        /** Propose a campaign candidate or add a local text option. */
+        post: operations["addContestOption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contests/{contestId}/self-nomination": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Self-nominate the caller's campaign. */
+        post: operations["selfNominateContest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contests/{contestId}/options/{optionId}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consent, decline, admit, reject, or withdraw a candidate. */
+        post: operations["updateContestOptionStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contests/{contestId}/eligibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve viewer ballot eligibility. */
+        get: operations["getContestEligibility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contests/{contestId}/ballots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cast one final single-choice ballot. */
+        post: operations["castContestBallot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contests/{contestId}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get visible contest results. */
+        get: operations["getContestResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contests/{contestId}/certify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Certify a finalized office election and create its term. */
+        post: operations["certifyContest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns/{campaignId}/contest-participations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a campaign's election appearances. */
+        get: operations["listCampaignContestParticipations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rankings/{window}": {
         parameters: {
             query?: never;
@@ -1999,7 +2193,7 @@ export interface components {
             currentPartyId?: string | null;
             portraitMediaUrl?: string | null;
         };
-        /** @description publicName is the voter-facing name. handle is optional and usually omitted — the server derives a unique URL-safe handle from the name. Custom vanity URLs are a later settings concern, not onboarding. */
+        /** @description publicName is the voter-facing name. handle is optional and usually omitted — the server derives a unique URL-safe handle from the name. Custom vanity URLs are a later settings concern, not onboarding. Canonical top-level route words are reserved and cannot be requested as handles. */
         CreateCampaignInput: {
             publicName: string;
             handle?: string;
@@ -2501,6 +2695,238 @@ export interface components {
             /** Format: date-time */
             generatedAt: string;
         };
+        Contest: {
+            id: string;
+            creatorUserId: string;
+            /** @enum {string} */
+            kind: "OFFICE_ELECTION" | "PREFERENCE" | "AWARD" | "RANKING";
+            title: string;
+            slug: string;
+            description?: string | null;
+            /** @enum {string} */
+            origin: "PLATFORM" | "COMMUNITY_CREATED" | "VERIFIED_ORGANIZATION";
+            /** @enum {string} */
+            visibility: "PUBLIC" | "UNLISTED" | "PRIVATE";
+            /** @enum {string} */
+            status: "DRAFT" | "NOMINATIONS_SCHEDULED" | "NOMINATIONS_OPEN" | "QUALIFICATION" | "VOTING_SCHEDULED" | "OPEN" | "UNDER_REVIEW" | "FINALIZED" | "CERTIFIED" | "CANCELED" | "ARCHIVED";
+            /** @enum {string} */
+            electorateType: "ALL_LOGGED_IN_USERS" | "PARTY_MEMBERS";
+            categoryTopicId: string;
+            category: {
+                id: string;
+                slug: string;
+                name: string;
+            };
+            electoratePartyId?: string | null;
+            /** Format: date-time */
+            membershipCutoffAt?: string | null;
+            /** @enum {string} */
+            ballotMethod: "SINGLE_CHOICE" | "APPROVAL" | "RANKED";
+            maxSelections: number;
+            selfNominationEnabled: boolean;
+            quorum: number;
+            /** Format: date-time */
+            nominationStartAt: string;
+            /** Format: date-time */
+            nominationEndAt: string;
+            /** Format: date-time */
+            votingStartAt: string;
+            /** Format: date-time */
+            votingEndAt: string;
+            /** Format: date-time */
+            reviewEndsAt: string;
+            /** Format: date-time */
+            termStartsAt?: string | null;
+            /** Format: date-time */
+            termEndsAt?: string | null;
+            /** @enum {string} */
+            resultState: "LIVE_PROVISIONAL" | "DELAYED_PROVISIONAL" | "UNDER_REVIEW" | "ADJUSTED" | "CERTIFIED" | "ARCHIVED";
+            methodologyVersion: string;
+            policyVersion: string;
+            /** @enum {string} */
+            assuranceTier: "LOW" | "STANDARD" | "ELEVATED" | "HIGH";
+            version: number;
+            /** Format: date-time */
+            publishedAt?: string | null;
+            office?: components["schemas"]["ElectionOfficeSummary"] | null;
+            optionCount?: number;
+            eligibleOptionCount?: number;
+            ballotCount?: number;
+            viewer?: components["schemas"]["ContestViewerState"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CreateContestInput: {
+            /** @enum {string} */
+            kind: "OFFICE_ELECTION" | "PREFERENCE" | "AWARD" | "RANKING";
+            categoryTopicId: string;
+            title: string;
+            slug: string;
+            description?: string;
+            /**
+             * @default PUBLIC
+             * @enum {string}
+             */
+            visibility: "PUBLIC" | "UNLISTED" | "PRIVATE";
+            officeTitle?: string;
+            officeSlug?: string;
+            officeDescription?: string;
+            /** @enum {string} */
+            scopeType?: "PLATFORM" | "PARTY" | "COUNTRY" | "REGION" | "COMMUNITY" | "ORGANIZATION" | "OTHER";
+            scopeRefId?: string;
+            countryCode?: string;
+            /** @enum {string} */
+            electorateType: "ALL_LOGGED_IN_USERS" | "PARTY_MEMBERS";
+            electoratePartyId?: string;
+            /** Format: date-time */
+            membershipCutoffAt?: string;
+            /** @default false */
+            selfNominationEnabled: boolean;
+            /** @default 1 */
+            quorum: number;
+            /** Format: date-time */
+            nominationStartAt: string;
+            /** Format: date-time */
+            nominationEndAt: string;
+            /** Format: date-time */
+            votingStartAt: string;
+            /** Format: date-time */
+            votingEndAt: string;
+            /** Format: date-time */
+            reviewEndsAt: string;
+            /** Format: date-time */
+            termStartsAt?: string;
+            /** Format: date-time */
+            termEndsAt?: string;
+        };
+        UpdateContestInput: {
+            version: number;
+            title?: string;
+            description?: string | null;
+            /** @enum {string} */
+            visibility?: "PUBLIC" | "UNLISTED" | "PRIVATE";
+            /** @enum {string} */
+            electorateType?: "ALL_LOGGED_IN_USERS" | "PARTY_MEMBERS";
+            electoratePartyId?: string | null;
+            /** Format: date-time */
+            membershipCutoffAt?: string | null;
+            selfNominationEnabled?: boolean;
+            quorum?: number;
+            /** Format: date-time */
+            nominationStartAt?: string;
+            /** Format: date-time */
+            nominationEndAt?: string;
+            /** Format: date-time */
+            votingStartAt?: string;
+            /** Format: date-time */
+            votingEndAt?: string;
+            /** Format: date-time */
+            reviewEndsAt?: string;
+            /** Format: date-time */
+            termStartsAt?: string | null;
+            /** Format: date-time */
+            termEndsAt?: string | null;
+        };
+        ContestOption: {
+            id: string;
+            contestId: string;
+            campaignId?: string | null;
+            /** @enum {string} */
+            source: "CREATOR" | "SELF_NOMINATION" | "THIRD_PARTY";
+            /** @enum {string} */
+            optionType: "CAMPAIGN" | "CATALOG_ITEM" | "LOCAL_ENTRY";
+            /** @enum {string} */
+            admissionStatus: "PROPOSED" | "ELIGIBLE" | "REJECTED" | "WITHDRAWN";
+            /** @enum {string} */
+            consentStatus: "NOT_REQUIRED" | "PENDING" | "ACCEPTED" | "DECLINED";
+            label: string;
+            description?: string | null;
+            sourceSnapshot: {
+                [key: string]: unknown;
+            };
+            ballotOrder?: number | null;
+            /** Format: date-time */
+            consentedAt?: string | null;
+            /** Format: date-time */
+            acceptedAt?: string | null;
+            /** Format: date-time */
+            withdrawnAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CreateContestOptionInput: {
+            campaignId?: string;
+            /**
+             * @default CAMPAIGN
+             * @enum {string}
+             */
+            optionType: "CAMPAIGN" | "LOCAL_ENTRY";
+            label?: string;
+            /**
+             * @default CREATOR
+             * @enum {string}
+             */
+            source: "CREATOR" | "THIRD_PARTY";
+            description?: string;
+        };
+        ContestOptionCommandInput: {
+            reason?: string;
+        };
+        ContestEligibility: {
+            contestId: string;
+            canVote: boolean;
+            hasVoted: boolean;
+            ineligibilityCode?: string | null;
+        };
+        CastContestBallotInput: {
+            contestOptionId: string;
+            requestId: string;
+        };
+        ContestBallot: {
+            id: string;
+            contestId: string;
+            voterId: string;
+            contestOptionId?: string;
+            /** @enum {string} */
+            status: "CAST" | "QUARANTINED" | "REJECTED" | "VOIDED";
+            /** @enum {string} */
+            assuranceTier: "LOW" | "STANDARD" | "ELEVATED" | "HIGH";
+            policyVersion: string;
+            /** Format: date-time */
+            castAt: string;
+        };
+        ContestResults: {
+            contestId: string;
+            visible: boolean;
+            status: string;
+            resultState?: string | null;
+            ballotsCast?: number;
+            quorumMet?: boolean | null;
+            rows?: components["schemas"]["ContestResultRow"][];
+            /** Format: date-time */
+            finalizedAt?: string | null;
+        };
+        OfficeTerm: {
+            id: string;
+            officeId: string;
+            sourceContestId: string;
+            contestOptionId: string;
+            campaignId: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** @enum {string} */
+            status: "SCHEDULED" | "ACTIVE" | "COMPLETED" | "VACANT" | "REVOKED";
+        };
+        CampaignContestParticipation: {
+            contest: components["schemas"]["Contest"];
+            option: components["schemas"]["ContestOption"];
+        };
         /** @description isProvisional is true while the term is still in progress (the incumbent could still be overtaken before the term closes); false once the term is CERTIFIED. voteCount is the leader's tally; termTotalVotes is every ACCEPTED vote cast in the term window. */
         CurrentPresident: {
             electionId: string;
@@ -2885,6 +3311,33 @@ export interface components {
             };
             /** @enum {string} */
             moderationState?: "CLEAN" | "FLAGGED" | "UNDER_REVIEW" | "REMOVED";
+        };
+        ElectionOfficeSummary: {
+            id: string;
+            title: string;
+            slug: string;
+            description?: string | null;
+            /** @enum {string} */
+            scopeType: "PLATFORM" | "PARTY" | "COUNTRY" | "REGION" | "COMMUNITY" | "ORGANIZATION" | "OTHER";
+            scopeRefId?: string | null;
+            countryCode?: string | null;
+            seatCount: number;
+        };
+        ContestViewerState: {
+            canVote: boolean;
+            hasVoted: boolean;
+            canSelfNominate: boolean;
+            isCreator: boolean;
+            ineligibilityCode?: string | null;
+        };
+        ContestResultRow: {
+            contestOptionId: string;
+            campaignId: string | null;
+            label: string;
+            rank: number;
+            voteCount: number;
+            /** @enum {string} */
+            outcome: "WINNER" | "FINALIST" | "NOT_SELECTED" | "TIED" | "EXCLUDED";
         };
     };
     responses: {
@@ -4633,6 +5086,391 @@ export interface operations {
                 content: {
                     "application/json": {
                         data?: components["schemas"]["ElectionResults"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listContests: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor returned by the previous page's meta.nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                status?: string;
+                kind?: "OFFICE_ELECTION" | "PREFERENCE" | "AWARD" | "RANKING";
+                categoryTopicId?: string;
+                mine?: boolean;
+                inbox?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contest collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Contest"][];
+                        meta: components["schemas"]["PaginatedMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+        };
+    };
+    createContest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateContestInput"];
+            };
+        };
+        responses: {
+            /** @description Draft created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Contest"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getContest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contest record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Contest"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateContest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateContestInput"];
+            };
+        };
+        responses: {
+            /** @description Updated contest */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Contest"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    publishContest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["Contest"];
+                    };
+                };
+            };
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listContestOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidate field */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ContestOption"][];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addContestOption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateContestOptionInput"];
+            };
+        };
+        responses: {
+            /** @description Candidate proposed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ContestOption"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    selfNominateContest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Self-nomination created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ContestOption"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateContestOptionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+                optionId: string;
+                action: "consent" | "decline" | "admit" | "reject" | "withdraw";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ContestOptionCommandInput"];
+            };
+        };
+        responses: {
+            /** @description Candidate updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ContestOption"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getContestEligibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eligibility */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ContestEligibility"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    castContestBallot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastContestBallotInput"];
+            };
+        };
+        responses: {
+            /** @description Ballot accepted */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ContestBallot"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getContestResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Results or hidden-result state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ContestResults"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    certifyContest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Certified term */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["OfficeTerm"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listCampaignContestParticipations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Campaign contest appearances */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["CampaignContestParticipation"][];
                     };
                 };
             };

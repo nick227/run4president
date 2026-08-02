@@ -8,7 +8,7 @@ Achieve studio-quality output on the first implementation by constraining visual
 
 ## Dominant experience rule
 
-Design and code around the six surfaces, then give the most important compositions intentional art direction.
+Design and code around the reusable surface contracts, then give the most important compositions intentional art direction.
 
 Highest-scrutiny compositions:
 

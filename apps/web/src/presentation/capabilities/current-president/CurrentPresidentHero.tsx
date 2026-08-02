@@ -5,6 +5,7 @@ import { Skeleton } from '@/presentation/ui/feedback/Skeleton'
 import { EmptyState } from '@/presentation/ui/feedback/EmptyState'
 import { useCandidateQuery, mapCampaignToCandidate } from '@/application/queries/candidate.queries'
 import { useCurrentPresidentQuery } from '@/application/queries/election.queries'
+import { candidateProfilePath } from '@/domain/entities/candidate/candidate.links'
 
 // One current president at any given time — always the winner of whichever
 // PRESIDENTIAL_RANKING term is in progress, or (during a gap between terms)
@@ -53,7 +54,7 @@ export function CurrentPresidentHero() {
 
   return (
     <Link
-      to={candidate ? `/${candidate.handle}` : `/campaigns/${data.campaignId}`}
+      to={candidate ? candidateProfilePath(candidate.handle) : `/campaigns/${data.campaignId}`}
       className="group block overflow-hidden rounded-lg border bg-background transition-[border-color,transform] hover:border-foreground/30 active:scale-[0.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <header className="flex items-baseline justify-between gap-4 border-b px-5 py-4">

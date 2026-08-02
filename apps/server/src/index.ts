@@ -17,12 +17,14 @@ import { resolve } from 'path'
 import * as handlers from './handlers'
 import * as security from './plugins/security'
 import { RiverWorker } from './workers/RiverWorker'
+import { ContestScheduler } from './workers/ContestScheduler'
 import { registerPreviewRoutes, registerSpaStatic } from './preview/registerPreview'
 
 // Base64 expands media payloads by ~33%; 40 MB loosely accommodates the
 // current 25 MB video policy without allowing unbounded JSON bodies.
 const server = Fastify({ logger: true, bodyLimit: 40 * 1024 * 1024 })
 const riverWorker = new RiverWorker()
+const contestScheduler = new ContestScheduler()
 
 const specPath = resolve(__dirname, '../../../packages/api-spec/openapi.yaml')
 const spec = load(readFileSync(specPath, 'utf-8')) as object
@@ -91,7 +93,7 @@ async function main() {
   await registerSpaStatic(server)
 
   server.addHook('onClose', async () => {
-    await riverWorker.stop()
+    await Promise.all([riverWorker.stop(), contestScheduler.stop()])
   })
 
   await server.listen({
@@ -100,6 +102,7 @@ async function main() {
   })
 
   riverWorker.startPolling()
+  contestScheduler.startPolling()
 
   // Railway (and most platforms) send SIGTERM before killing the container
   // on every deploy/restart. Without this, Fastify never runs the onClose

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { AnswerControl } from '@/presentation/capabilities/answer-control/AnswerControl'
 import type { RiverItem } from '@/domain/entities/river-item/river-item.model'
 import { formatTakenAt } from '@/domain/entities/poll/poll.format'
+import { routePath } from '@/app/routing/routeManifest'
 
 type PollOption = { value: string | number; label: string; imageUrl?: string | null }
 
@@ -43,7 +44,7 @@ export function InlinePollCard({ item }: { item: RiverItem }) {
         <p className="text-sm text-muted-foreground">
           You answered on {formatTakenAt(completedAt)}
           {' · '}
-          <Link to={`/polls/${pollId}/my-response`} className="font-medium text-primary hover:underline">
+          <Link to={routePath('vote.poll.response', { pollId })} className="font-medium text-primary hover:underline">
             View my answers
           </Link>
           {allowRevision && status === 'ACTIVE' ? (
@@ -57,7 +58,7 @@ export function InlinePollCard({ item }: { item: RiverItem }) {
         <p className="text-sm font-medium">
           Vote recorded{status === 'ACTIVE' ? '.' : ' · Poll closed.'}
           {' '}
-          <Link to={`/polls/${pollId}/my-response`} className="font-medium text-primary hover:underline">
+          <Link to={routePath('vote.poll.response', { pollId })} className="font-medium text-primary hover:underline">
             View my answers
           </Link>
         </p>

@@ -30,6 +30,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
+import { routePath } from '@/app/routing/routeManifest'
 
 const POLL_TYPE_OPTIONS: Array<{ id: PollBuilderType; label: string }> = [
   { id: 'SINGLE_CHOICE', label: 'Single choice' },
@@ -72,6 +74,7 @@ function tryOptions(question: PollQuestionDraft) {
 }
 
 export function PollCreateComposition() {
+  usePageBreadcrumbs([{ label: 'Vote', to: routePath('vote.index') }, { label: 'Polls', to: routePath('vote.polls') }, { label: 'Create poll' }])
   const navigate = useNavigate()
   const me = useCurrentUserQuery()
   const campaignId = me.data?.data?.campaignId ?? null
@@ -290,7 +293,7 @@ export function PollCreateComposition() {
             + ' — your poll was saved, publish it from its page.',
         )
       }
-      navigate(`/polls/${pollId}`)
+      navigate(routePath('vote.poll', { pollId }))
     } catch (err) {
       if (!pollWasCreated) {
         await Promise.all(uploadedMediaIds.map((id) => removeMedia.mutateAsync(id).catch(() => undefined)))

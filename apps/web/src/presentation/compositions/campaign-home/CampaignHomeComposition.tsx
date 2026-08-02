@@ -27,10 +27,13 @@ import { ApiError, getApiClient, throwApiError } from '@project/sdk'
 import { toast } from 'sonner'
 import { resolveMediaUrl } from '@/infrastructure/media/urls'
 import { Button } from '@/presentation/ui/forms/Button'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
+import { candidateProfilePath } from '@/domain/entities/candidate/candidate.links'
 
 export function CampaignHomeComposition() {
   const navigate = useNavigate()
   const location = useLocation()
+  usePageBreadcrumbs([{ label: 'Me', to: '/me' }, { label: location.pathname.startsWith('/settings') ? 'Campaign settings' : 'Create campaign' }])
   const queryClient = useQueryClient()
   const me = useCurrentUserQuery()
   const campaignId = me.data?.data?.campaignId ?? null
@@ -239,7 +242,7 @@ export function CampaignHomeComposition() {
       await queryClient.invalidateQueries({ queryKey: ['campaign', id] })
       await queryClient.invalidateQueries({ queryKey: ['campaign', 'handle'] })
       toast.success(shouldLaunch ? 'Campaign launched' : 'Profile updated')
-      navigate(handle ? `/${handle}` : `/campaigns/${id}`)
+      navigate(handle ? candidateProfilePath(handle) : `/campaigns/${id}`)
     } catch (err) {
       if (uploadedPortraitId) await removeMedia.mutateAsync(uploadedPortraitId).catch(() => undefined)
       toast.error(
@@ -261,7 +264,7 @@ export function CampaignHomeComposition() {
   }
 
   if (!isProfileEdit && isPublished && existing.data?.data?.handle) {
-    return <Navigate to={`/${existing.data.data.handle}`} replace />
+    return <Navigate to={candidateProfilePath(existing.data.data.handle)} replace />
   }
 
   if (isProfileEdit && !campaignId && !me.isLoading) {

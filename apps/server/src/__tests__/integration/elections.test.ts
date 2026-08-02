@@ -6,7 +6,7 @@
 // fabricating a write path that doesn't exist.
 import { describe, it, expect } from 'vitest'
 import { db } from '@project/db'
-import { buildTestApp, asAuth, testUserId, testOtherUserId } from '../helpers'
+import { buildTestApp, asAuth, expectPublicReadMatrix, testUserId, testOtherUserId } from '../helpers'
 
 const app = buildTestApp()
 
@@ -17,6 +17,32 @@ async function makeCampaign(ownerId: string, handle: string, partyId?: string) {
 }
 
 describe('party leadership elections (real database)', () => {
+  it('keeps every legacy term state public while treating party scope as ballot eligibility', async () => {
+    const party = await db.party.create({ data: { name: 'Public History Party', handle: 'public-history-party' } })
+    const now = Date.now()
+    const statuses = ['SCHEDULED', 'OPEN', 'CLOSED', 'CERTIFIED', 'CANCELED'] as const
+    const elections = await Promise.all(statuses.map((status, index) => db.election.create({
+      data: {
+        kind: index === 1 ? 'PARTY_LEADERSHIP' : 'PRESIDENTIAL_RANKING',
+        partyId: index === 1 ? party.id : null,
+        windowStart: new Date(now + 60_000),
+        windowEnd: new Date(now + 120_000),
+        status,
+      },
+    })))
+
+    await expectPublicReadMatrix({
+      app,
+      collectionUrl: '/elections',
+      detailUrl: (id) => `/elections/${id}`,
+      records: elections.map((election) => ({
+        id: election.id,
+        inAnonymousCollection: true,
+        anonymousDetailStatus: 200,
+      })),
+    })
+  })
+
   it('only active party members may vote -> ballot admits only eligible on-ballot candidates -> one ballot per voter -> no duplicate candidate ids', async () => {
     const party = await db.party.create({ data: { name: 'Ballot Test Party', handle: 'ballot-test-party' } })
 

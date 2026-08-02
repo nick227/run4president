@@ -6,4 +6,5 @@ export const RIVER_RENDER_KIND = {
   partyCreated: 'party_created',
   poll: 'poll',
   debate: 'debate',
+  contest: 'contest',
 } as const

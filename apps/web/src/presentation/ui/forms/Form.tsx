@@ -15,7 +15,7 @@ import { cn } from '@/presentation/ui/cn'
 export type FieldConfig = {
   name: string
   label: string
-  type: 'text' | 'email' | 'password' | 'textarea' | 'url' | 'tel'
+  type: 'text' | 'email' | 'password' | 'textarea' | 'url' | 'tel' | 'number' | 'datetime-local'
   placeholder?: string
   voice?: boolean
   required?: boolean

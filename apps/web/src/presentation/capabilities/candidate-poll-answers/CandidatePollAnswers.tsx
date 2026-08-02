@@ -6,6 +6,7 @@ import { EmptyState } from '@/presentation/ui/feedback/EmptyState'
 import { Skeleton } from '@/presentation/ui/feedback/Skeleton'
 import { Button } from '@/presentation/ui/forms/Button'
 import { ClipboardList } from 'lucide-react'
+import { routePath } from '@/app/routing/routeManifest'
 
 type AnswerOption = { value: string; label: string }
 
@@ -63,7 +64,7 @@ function PollAnswerCard({
         ))}
       </ul>
       <Link
-        to={`/polls/${response.pollId}`}
+        to={routePath('vote.poll', { pollId: response.pollId })}
         className="inline-flex text-xs font-semibold text-primary hover:underline"
       >
         View poll

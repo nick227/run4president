@@ -412,6 +412,7 @@ export class RiverWorker {
       },
       update: {
         sourceEntityVersion: event.entityVersion,
+        creatorType: payload.creatorType,
         creatorCampaignId: payload.creatorCampaignId ?? null,
         partyId: payload.partyId ?? null,
         visibility: payload.visibility,

@@ -43,7 +43,8 @@ CreateCampaignInput:
   description: >
     publicName is the voter-facing name. handle is optional and usually omitted —
     the server derives a unique URL-safe handle from the name. Custom vanity URLs
-    are a later settings concern, not onboarding.
+    are a later settings concern, not onboarding. Canonical top-level route words
+    are reserved and cannot be requested as handles.
   properties:
     publicName: { type: string, minLength: 1, maxLength: 100 }
     handle: { type: string, minLength: 3, maxLength: 40, pattern: '^[a-z0-9-]+$' }

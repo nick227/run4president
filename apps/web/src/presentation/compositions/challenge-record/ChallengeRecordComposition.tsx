@@ -1,8 +1,9 @@
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate } from 'react-router-dom'
 import { useDebateChallenge, useRespondToDebateChallenge } from '@project/sdk'
 import { useCurrentUserQuery } from '@/application/queries/auth.queries'
 import { Button } from '@/presentation/ui/forms/Button'
 import { Badge } from '@/presentation/ui/layout/Badge'
+import { CampaignNounLink } from '@/presentation/capabilities/campaign-noun/CampaignNounLink'
 
 function inviteeStatusTone(status: string): 'success' | 'warning' | 'muted' | 'default' {
   if (status === 'ACCEPTED') return 'success'
@@ -59,15 +60,11 @@ export function ChallengeRecordComposition() {
         <ul className="space-y-1.5">
           <li className="flex items-center justify-between text-sm">
             <span className="font-medium">Initiator</span>
-            <Link to={`/campaigns/${challenge.initiatorCampaignId}`} className="text-primary hover:underline text-xs">
-              {challenge.initiatorCampaignId.slice(-6)}
-            </Link>
+            <CampaignNounLink campaignId={challenge.initiatorCampaignId} className="text-xs" />
           </li>
           {challenge.invitees?.map((inv) => (
             <li key={inv.campaignId} className="flex items-center justify-between text-sm">
-              <Link to={`/campaigns/${inv.campaignId}`} className="text-primary hover:underline">
-                {inv.campaignId?.slice(-6)}
-              </Link>
+              {inv.campaignId ? <CampaignNounLink campaignId={inv.campaignId} /> : <span>Candidate</span>}
               <Badge tone={inviteeStatusTone(inv.status ?? 'INVITED')}>
                 {inv.status?.toLowerCase()}
               </Badge>

@@ -1,6 +1,8 @@
 import { randomUUID } from 'crypto'
 import { db, RIVER_RENDER_KIND } from '@project/db'
 import { decodeCursor, encodeCursor, normalizeLimit } from '../lib/pagination'
+import type { PublicReadViewer } from '../policies/publicReadVisibility'
+import { pollVisibleWhere } from '../policies/pollVisibility'
 import { appendRiverDomainEvent } from './DomainEventService'
 
 function toPoll(p: any) {
@@ -82,12 +84,6 @@ const POLL_INCLUDE = {
   pollQuestions: { include: { questionVersion: true }, orderBy: { order: 'asc' as const } },
   thumbnailMedia: true,
 }
-
-// PARTY_MEMBERS/INVITE_ONLY polls need an eligibility check this generic
-// read path doesn't do — every caller here is already authenticated
-// (bearerAuth on all poll routes), so PUBLIC + AUTHENTICATED is exactly
-// "anyone signed in may read this."
-const READABLE_AUDIENCE = { in: ['PUBLIC', 'AUTHENTICATED'] as ('PUBLIC' | 'AUTHENTICATED')[] }
 
 function resultsAreVisible(poll: any) {
   return poll.resultVisibility === 'LIVE'
@@ -270,21 +266,46 @@ function validateAnswer(question: any, value: unknown, config?: { maxSelections?
 }
 
 async function aggregatePoll(tx: any, pollId: string, pollQuestions: any[]) {
-  const questions = await Promise.all(pollQuestions.map(async (pollQuestion) => {
-    const answers = await tx.pollAnswer.findMany({
-      where: {
-        pollQuestionId: pollQuestion.id,
-        isCurrent: true,
-        pollResponse: { status: 'COMPLETED' },
-      },
-      select: { valueJson: true },
-    })
+  if (pollQuestions.length === 0) {
+    const sampleSize = await tx.pollResponse.count({ where: { pollId, status: 'COMPLETED' } })
+    return { sampleSize, questions: [] }
+  }
+
+  // Single query for all questions' answers — one round-trip regardless of
+  // question count. Previously fired one findMany per question (N+1).
+  const allAnswers = await tx.pollAnswer.findMany({
+    where: {
+      pollQuestionId: { in: pollQuestions.map((q: any) => q.id) },
+      isCurrent: true,
+      pollResponse: { status: 'COMPLETED' },
+    },
+    select: { pollQuestionId: true, valueJson: true },
+  })
+
+  // Build a per-question bucket map in a single O(answers) pass.
+  const buckets = new Map<string, Array<{ valueJson: unknown }>>()
+  for (const answer of allAnswers) {
+    let bucket = buckets.get(answer.pollQuestionId)
+    if (!bucket) { bucket = []; buckets.set(answer.pollQuestionId, bucket) }
+    bucket.push(answer)
+  }
+
+  // Pre-build the MULTIPLE_CHOICE question ID set once rather than checking
+  // the answerType string inside the inner tally loop.
+  const multiSelectIds = new Set(
+    pollQuestions
+      .filter((q: any) => q.questionVersion?.answerType === 'MULTIPLE_CHOICE')
+      .map((q: any) => q.id),
+  )
+
+  const questions = pollQuestions.map((pollQuestion: any) => {
+    const answers = buckets.get(pollQuestion.id) ?? []
     const tally: Record<string, number> = {}
     // MULTIPLE_CHOICE answers store every selected option as one array —
     // tally each selected option independently so a per-option results bar
     // means "% of respondents who picked this," not "% who picked this
     // exact combination."
-    const isMultiSelect = pollQuestion.questionVersion?.answerType === 'MULTIPLE_CHOICE'
+    const isMultiSelect = multiSelectIds.has(pollQuestion.id)
     for (const answer of answers) {
       const value = answer.valueJson as any
       if (isMultiSelect && value && Array.isArray(value.choice)) {
@@ -298,7 +319,8 @@ async function aggregatePoll(tx: any, pollId: string, pollQuestions: any[]) {
       tally[key] = (tally[key] ?? 0) + 1
     }
     return { pollQuestionId: pollQuestion.id, tally }
-  }))
+  })
+
   const sampleSize = await tx.pollResponse.count({ where: { pollId, status: 'COMPLETED' } })
   return { sampleSize, questions }
 }
@@ -412,6 +434,11 @@ async function activateScheduledPoll(pollId: string) {
 }
 
 export class PollService {
+  private async readViewer(viewerId?: string): Promise<PublicReadViewer> {
+    if (!viewerId) return null
+    return db.user.findUnique({ where: { id: viewerId }, select: { id: true, role: true } })
+  }
+
   private async assertCanManage(userId: string, pollId: string) {
     const [actor, poll] = await Promise.all([
       db.user.findUnique({
@@ -435,33 +462,26 @@ export class PollService {
   ) {
     const limit = normalizeLimit(opts.limit)
     const cursor = decodeCursor(opts.cursor)
-    // AUTHENTICATED-audience polls are only "readable" to a caller who is
-    // actually authenticated — this route has security:[] so guests can
-    // reach it too, and a guest must see PUBLIC only.
-    const audienceFilter = viewerId ? READABLE_AUDIENCE : ('PUBLIC' as const)
+    const viewer = await this.readViewer(viewerId)
 
     const polls = await db.poll.findMany({
       where: {
-        visibility: audienceFilter,
-        audience: audienceFilter,
-        moderationState: 'CLEAN',
-        status: {
-          in: opts.status && ['SCHEDULED', 'ACTIVE', 'CLOSED', 'ARCHIVED'].includes(opts.status)
-            ? [opts.status as any]
-            : opts.status
-              ? []
-              : ['SCHEDULED', 'ACTIVE', 'CLOSED', 'ARCHIVED'],
-        },
-        ...(opts.ownerCampaignId ? { ownerCampaignId: opts.ownerCampaignId } : {}),
-        ...(opts.ownerPartyId ? { ownerPartyId: opts.ownerPartyId } : {}),
-        ...(cursor
-          ? {
-              OR: [
-                { createdAt: { lt: new Date(cursor.createdAt) } },
-                { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
-              ],
-            }
-          : {}),
+        AND: [
+          pollVisibleWhere(viewer, { kind: 'collection' }),
+          {
+            ...(opts.status ? { status: opts.status as any } : {}),
+            ...(opts.ownerCampaignId ? { ownerCampaignId: opts.ownerCampaignId } : {}),
+            ...(opts.ownerPartyId ? { ownerPartyId: opts.ownerPartyId } : {}),
+            ...(cursor
+              ? {
+                  OR: [
+                    { createdAt: { lt: new Date(cursor.createdAt) } },
+                    { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
+                  ],
+                }
+              : {}),
+          },
+        ],
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
@@ -619,39 +639,23 @@ export class PollService {
     return toPoll(poll)
   }
 
-  // A DRAFT (unpublished) or AUTHENTICATED/PARTY_MEMBERS-audience poll isn't
-  // publicly readable, but its owner (and staff) must still be able to
-  // fetch it — otherwise a just-created poll 404s for the one person who
-  // needs to see it in order to publish it.
-  private async assertReadable(poll: any, viewerId?: string) {
-    // This route has security:[] so anonymous callers can reach it too — a
-    // guest may only read a PUBLIC-tier poll; the AUTHENTICATED tier
-    // requires an actual authenticated caller, not just a matching field
-    // on the poll itself.
-    const tierOk = (poll.visibility === 'PUBLIC' && poll.audience === 'PUBLIC')
-      || (Boolean(viewerId) && poll.visibility === 'AUTHENTICATED' && poll.audience === 'AUTHENTICATED')
-    const readable = tierOk
-      && poll.moderationState === 'CLEAN'
-      && ['SCHEDULED', 'ACTIVE', 'CLOSED', 'ARCHIVED'].includes(poll.status)
-    if (readable) return
-    if (!viewerId) throw { statusCode: 404, message: 'Poll not found' }
-    const actor = await db.user.findUnique({ where: { id: viewerId }, select: { role: true, campaign: { select: { id: true } } } })
-    const staff = actor?.role === 'ADMIN' || actor?.role === 'MODERATOR'
-    const isOwner = poll.ownerType === 'CAMPAIGN' && poll.ownerCampaignId === actor?.campaign?.id
-    if (!staff && !isOwner) throw { statusCode: 404, message: 'Poll not found' }
-  }
-
   async get(pollId: string, viewerId?: string) {
-    const poll = await db.poll.findUnique({ where: { id: pollId }, include: POLL_INCLUDE })
+    const viewer = await this.readViewer(viewerId)
+    const poll = await db.poll.findFirst({
+      where: { id: pollId, AND: [pollVisibleWhere(viewer, { kind: 'detail' })] },
+      include: POLL_INCLUDE,
+    })
     if (!poll) throw { statusCode: 404, message: 'Poll not found' }
-    await this.assertReadable(poll, viewerId)
     return toPoll(poll)
   }
 
   async getBySlug(slug: string, viewerId?: string) {
-    const poll = await db.poll.findUnique({ where: { slug }, include: POLL_INCLUDE })
+    const viewer = await this.readViewer(viewerId)
+    const poll = await db.poll.findFirst({
+      where: { slug, AND: [pollVisibleWhere(viewer, { kind: 'detail' })] },
+      include: POLL_INCLUDE,
+    })
     if (!poll) throw { statusCode: 404, message: 'Poll not found' }
-    await this.assertReadable(poll, viewerId)
     return toPoll(poll)
   }
 
@@ -679,7 +683,9 @@ export class PollService {
         where: { id: pollId, version },
         data: {
           ...rest,
-          ...(audience !== undefined ? { audience: audience as any } : {}),
+          ...(audience !== undefined
+            ? { audience: audience as any, visibility: deriveVisibility(audience) }
+            : {}),
           ...(startAt !== undefined ? { startAt: new Date(startAt) } : {}),
           ...(endAt !== undefined ? { endAt: new Date(endAt) } : {}),
           version: { increment: 1 },
@@ -762,18 +768,12 @@ export class PollService {
   }
 
   async getResults(pollId: string, viewerId?: string) {
-    const poll = await db.poll.findUnique({
-      where: { id: pollId },
+    const viewer = await this.readViewer(viewerId)
+    const poll = await db.poll.findFirst({
+      where: { id: pollId, AND: [pollVisibleWhere(viewer, { kind: 'detail' })] },
       include: { pollQuestions: { include: { questionVersion: true }, orderBy: { order: 'asc' } } },
     })
     if (!poll) throw { statusCode: 404, message: 'Poll not found' }
-    // Same guest-vs-authenticated tier distinction as assertReadable — this
-    // route also has security:[].
-    const tierOk = (poll.visibility === 'PUBLIC' && poll.audience === 'PUBLIC')
-      || (Boolean(viewerId) && poll.visibility === 'AUTHENTICATED' && poll.audience === 'AUTHENTICATED')
-    if (!tierOk || poll.moderationState !== 'CLEAN') {
-      throw { statusCode: 403, message: 'Results are not available for this audience' }
-    }
     if (poll.status === 'DRAFT') throw { statusCode: 403, message: 'Results are not available before the poll is published' }
 
     if (!resultsAreVisible(poll)) throw { statusCode: 403, message: 'Results are not yet visible for this poll' }

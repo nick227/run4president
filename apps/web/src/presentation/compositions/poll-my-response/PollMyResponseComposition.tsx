@@ -5,12 +5,21 @@ import { formatPollAnswer, formatTakenAt } from '@/domain/entities/poll/poll.for
 import { ActionLink } from '@/presentation/ui/forms/ActionLink'
 import { Badge } from '@/presentation/ui/layout/Badge'
 import { PageSpinner } from '@/presentation/ui/feedback/Spinner'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
+import { routePath } from '@/app/routing/routeManifest'
 
 export function PollMyResponseComposition() {
   const { pollId } = useParams<{ pollId: string }>()
   const pollQuery = usePollQuery(pollId!)
   const myResponse = useMyPollResponseQuery(pollId!)
   const poll = pollQuery.data?.data ? mapPoll(pollQuery.data.data) : null
+  const pollLabel = poll?.purpose ?? poll?.questions[0]?.wording ?? 'Poll'
+  usePageBreadcrumbs([
+    { label: 'Vote', to: '/vote' },
+    { label: 'Polls', to: routePath('vote.polls') },
+    { label: pollLabel, to: routePath('vote.poll', { pollId: pollId! }) },
+    { label: 'My response' },
+  ])
   const response = myResponse.data?.data ?? null
 
   if (pollQuery.isLoading || myResponse.isLoading) return <PageSpinner />
@@ -24,11 +33,11 @@ export function PollMyResponseComposition() {
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">You have not completed this poll yet.</p>
         {poll.status === 'ACTIVE' ? (
-          <ActionLink to={`/polls/${poll.id}/take`} size="lg" className="primary-action">
+          <ActionLink to={routePath('vote.poll.take', { pollId: poll.id })} size="lg" className="primary-action">
             Take poll
           </ActionLink>
         ) : (
-          <ActionLink to={`/polls/${poll.id}`} variant="outline">
+          <ActionLink to={routePath('vote.poll', { pollId: poll.id })} variant="outline">
             Back to poll
           </ActionLink>
         )}
@@ -82,11 +91,11 @@ export function PollMyResponseComposition() {
             id: 'actions',
             content: (
               <div className="flex flex-wrap gap-2">
-                <ActionLink to={`/polls/${poll.id}`} variant="outline">
+                <ActionLink to={routePath('vote.poll', { pollId: poll.id })} variant="outline">
                   Back to poll
                 </ActionLink>
                 {poll.status === 'ACTIVE' && poll.allowRevision ? (
-                  <ActionLink to={`/polls/${poll.id}/take`} className="primary-action">
+                  <ActionLink to={routePath('vote.poll.take', { pollId: poll.id })} className="primary-action">
                     Retake poll
                   </ActionLink>
                 ) : null}

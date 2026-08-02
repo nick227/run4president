@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { FormSurface } from '@/presentation/surfaces/form/FormSurface'
 import { buildLoginFormConfig } from '@/presentation/entity-configs/user/user.form'
 import { useLoginCommand } from '@/application/commands/auth.commands'
@@ -9,7 +9,12 @@ import { ApiError } from '@project/sdk'
 
 export function LoginComposition() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const login = useLoginCommand()
+  const requestedReturnTo = searchParams.get('returnTo')
+  const returnTo = requestedReturnTo?.startsWith('/') && !requestedReturnTo.startsWith('//')
+    ? requestedReturnTo
+    : '/'
 
   return (
     <AuthenticationPanel>
@@ -19,7 +24,7 @@ export function LoginComposition() {
         onSubmit={async (data) => {
           try {
             await login.mutateAsync(data)
-            navigate('/')
+            navigate(returnTo)
           } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Login failed')
           }

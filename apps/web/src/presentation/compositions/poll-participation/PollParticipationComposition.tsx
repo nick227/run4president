@@ -18,6 +18,8 @@ import { ApiError } from '@project/sdk'
 import { PageSpinner } from '@/presentation/ui/feedback/Spinner'
 import { Button } from '@/presentation/ui/forms/Button'
 import { formatTakenAt } from '@/domain/entities/poll/poll.format'
+import { usePageBreadcrumbs } from '@/presentation/ui/navigation/SiteBreadcrumbs'
+import { routePath } from '@/app/routing/routeManifest'
 
 export function PollParticipationComposition() {
   const { pollId } = useParams<{ pollId: string }>()
@@ -28,6 +30,13 @@ export function PollParticipationComposition() {
   const startedRef = useRef(false)
 
   const poll = pollQuery.data?.data ? mapPoll(pollQuery.data.data) : null
+  const pollLabel = poll?.purpose ?? poll?.questions[0]?.wording ?? 'Poll'
+  usePageBreadcrumbs([
+    { label: 'Vote', to: '/vote' },
+    { label: 'Polls', to: routePath('vote.polls') },
+    { label: pollLabel, to: routePath('vote.poll', { pollId: pollId! }) },
+    { label: 'Vote' },
+  ])
   const existing = myResponse.data?.data ?? null
   const completedLocked = existing?.status === 'COMPLETED' && poll && !poll.allowRevision
 
@@ -103,7 +112,7 @@ export function PollParticipationComposition() {
   }
 
   if (completedLocked) {
-    return <Navigate to={`/polls/${pollId}/my-response`} replace />
+    return <Navigate to={routePath('vote.poll.response', { pollId: pollId! })} replace />
   }
 
   if (existing?.status === 'COMPLETED' && poll?.allowRevision) {
@@ -114,7 +123,7 @@ export function PollParticipationComposition() {
     return (
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">This poll is not accepting answers.</p>
-        <Link to={`/polls/${pollId}`} className="text-sm text-primary hover:underline">
+        <Link to={routePath('vote.poll', { pollId: pollId! })} className="text-sm text-primary hover:underline">
           Back to poll
         </Link>
       </div>
@@ -170,7 +179,7 @@ export function PollParticipationComposition() {
           try {
             await completeResponse.mutateAsync()
             toast.success('Poll completed')
-            navigate(`/polls/${pollId}/my-response`)
+            navigate(routePath('vote.poll.response', { pollId: pollId! }))
           } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Could not complete poll')
           }

@@ -19,6 +19,27 @@ export async function seedTopicsAndQuestions() {
       data: { ...category, parentId: blogCategoryGroup.id },
     })
   }
+  const contestCategoryGroup = await db.topic.create({
+    data: {
+      slug: 'contest-categories',
+      name: 'Election categories',
+      description: 'Discovery taxonomy for office elections, preference contests, awards, and rankings.',
+    },
+  })
+  topics[contestCategoryGroup.slug] = contestCategoryGroup
+  for (const category of [
+    { slug: 'elections-politics', name: 'Politics & Government', description: 'Leadership, representation, policy, and civic offices.' },
+    { slug: 'elections-music', name: 'Music', description: 'Songs, albums, artists, performances, and eras.' },
+    { slug: 'elections-film-tv', name: 'Film & Television', description: 'Films, series, performances, and screen culture.' },
+    { slug: 'elections-sports', name: 'Sports', description: 'Teams, athletes, moments, and competitions.' },
+    { slug: 'elections-books', name: 'Books & Ideas', description: 'Books, authors, arguments, and intellectual history.' },
+    { slug: 'elections-food', name: 'Food & Drink', description: 'Dishes, restaurants, ingredients, and culinary preferences.' },
+    { slug: 'elections-places', name: 'Places & Travel', description: 'Cities, landmarks, destinations, and public spaces.' },
+    { slug: 'elections-technology', name: 'Technology & Products', description: 'Tools, products, inventions, and digital culture.' },
+    { slug: 'elections-community', name: 'Community & Culture', description: 'Local choices, shared culture, and community recognition.' },
+  ]) {
+    topics[category.slug] = await db.topic.create({ data: { ...category, parentId: contestCategoryGroup.id } })
+  }
 
   // code -> version -> created row, so a later version can link
   // previousVersionId to an earlier version of the same code.

@@ -1,5 +1,5 @@
-import { Link } from 'react-router-dom'
 import { Avatar } from '@/presentation/ui/layout/Avatar'
+import { CampaignProfileLink } from '@/presentation/capabilities/campaign-noun/CampaignProfileLink'
 
 type Participant = { campaignId: string; status: string; publicName?: string }
 
@@ -21,9 +21,9 @@ export function DebateParticipantsStrip({ participants, onlineCampaigns }: Props
         {confirmed.map((p) => {
           const isOnline = onlineCampaigns.includes(p.campaignId)
           return (
-            <Link
+            <CampaignProfileLink
               key={p.campaignId}
-              to={`/campaigns/${p.campaignId}`}
+              campaignId={p.campaignId}
               className="group flex items-center gap-2 rounded-full pr-2 text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="relative">
@@ -34,7 +34,7 @@ export function DebateParticipantsStrip({ participants, onlineCampaigns }: Props
                 />
               </span>
               <span className="font-medium text-foreground group-hover:text-primary">{p.publicName ?? 'Unknown'}</span>
-            </Link>
+            </CampaignProfileLink>
           )
         })}
       </div>
